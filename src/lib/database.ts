@@ -8,7 +8,7 @@ export async function getProducts(options?: { limit?: number; offset?: number })
   try {
     let query = supabase
       .from('products')
-      .select('id, title, slug, price, sale_price, regular_price, sku, image, gallery_images, variants, short_description, stock_status, created_at, product_categories(categories(id, name, slug, taxonomy))')
+      .select('id, title, slug, price, sale_price, regular_price, sku, image, short_description, stock_status, created_at, product_categories(categories(id, name, slug, taxonomy))')
       .order('id', { ascending: false });
 
     if (options?.limit) {
@@ -38,8 +38,6 @@ export async function getProducts(options?: { limit?: number; offset?: number })
         regular_price: p.regular_price,
         sku: p.sku,
         image: p.image || '',
-        gallery_images: Array.isArray(p.gallery_images) ? p.gallery_images : [],
-        variants: Array.isArray(p.variants) ? p.variants : [],
         created_at: p.created_at,
         categories: extractedCats,
         stock_status: p.stock_status || 'instock'
@@ -97,8 +95,6 @@ export async function getProductById(id: number): Promise<Product | null> {
       regular_price: data.regular_price,
       sku: data.sku,
       image: data.image || '',
-      gallery_images: Array.isArray(data.gallery_images) ? data.gallery_images : [],
-      variants: Array.isArray(data.variants) ? data.variants : [],
       created_at: data.created_at,
       categories
     };
@@ -165,7 +161,7 @@ export async function getProductsByCategory(
 
     let query = supabase
       .from('products')
-      .select('id, title, slug, price, sale_price, regular_price, image, gallery_images, variants, short_description, stock_status, is_active, created_at, product_categories(categories(id, name, slug, taxonomy))')
+      .select('id, title, slug, price, sale_price, regular_price, image, short_description, stock_status, is_active, created_at, product_categories(categories(id, name, slug, taxonomy))')
       .in('id', productIds)
       .order('id', { ascending: false });
 
@@ -191,8 +187,6 @@ export async function getProductsByCategory(
         price: p.price || '0',
         sale_price: p.sale_price || p.price || '0',
         image: p.image || '',
-        gallery_images: Array.isArray(p.gallery_images) ? p.gallery_images : [],
-        variants: Array.isArray(p.variants) ? p.variants : [],
         created_at: p.created_at,
         categories: extractedCats
       };
@@ -206,7 +200,7 @@ export async function getAllProducts(options?: { limit?: number; offset?: number
   try {
     let query = supabase
       .from('products')
-      .select('id, title, slug, price, sale_price, regular_price, image, gallery_images, variants, short_description, stock_status, is_active, created_at, product_categories(categories(name))')
+      .select('id, title, slug, price, sale_price, regular_price, image, short_description, stock_status, is_active, created_at, product_categories(categories(name))')
       .order('id', { ascending: false });
 
     if (options?.limit) {
@@ -229,8 +223,6 @@ export async function getAllProducts(options?: { limit?: number; offset?: number
         price: p.price?.toString() || p.regular_price?.toString() || '0',
         sale_price: p.sale_price?.toString() || '',
         image: p.image || '',
-        gallery_images: Array.isArray(p.gallery_images) ? p.gallery_images : [],
-        variants: Array.isArray(p.variants) ? p.variants : [],
         short_description: p.short_description || '',
         stock_status: p.stock_status,
         is_active: p.is_active !== false,
@@ -247,7 +239,7 @@ export async function getSaleProducts(options?: { limit?: number; offset?: numbe
   try {
     let query = supabase
       .from('products')
-      .select('id, title, slug, price, sale_price, regular_price, image, gallery_images, variants, short_description, stock_status, is_active, created_at, product_categories(categories(name))')
+      .select('id, title, slug, price, sale_price, regular_price, image, short_description, stock_status, is_active, created_at, product_categories(categories(name))')
       .not('sale_price', 'is', null)
       .not('sale_price', 'eq', '')
       .not('price', 'is', null)
@@ -280,8 +272,6 @@ export async function getSaleProducts(options?: { limit?: number; offset?: numbe
         price: p.price?.toString() || p.regular_price?.toString() || '0',
         sale_price: p.sale_price?.toString() || '',
         image: p.image || '',
-        gallery_images: Array.isArray(p.gallery_images) ? p.gallery_images : [],
-        variants: Array.isArray(p.variants) ? p.variants : [],
         short_description: p.short_description || '',
         stock_status: p.stock_status,
         is_active: p.is_active !== false,
@@ -379,10 +369,10 @@ export async function createOrder(orderData: {
 
     if (orderError || !order) throw orderError || new Error('Failed to create order');
 
-    // 5. Create order items using real product UUID (strip variant suffix if present)
+    // 5. Create order items using real product UUID
     const orderItems = orderData.items.map(item => ({
       order_id: order.id,
-      product_id: String(item.product_id).split('__')[0],
+      product_id: String(item.product_id),
       product_name: item.product_name,
       product_image: item.image || null,
       quantity: item.quantity,

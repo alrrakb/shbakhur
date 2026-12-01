@@ -12,7 +12,6 @@ import { useToast } from '@/context/ToastContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { generateProductImageAlt } from '@/lib/imageSeo';
 import { formatProductDisplayTitle } from '@/lib/productUtils';
-import type { ProductVariant } from '@/types/product';
 
 const PLACEHOLDER_IMAGE_URL = 'https://placehold.co/800x800/1a1a1a/D4AF37?text=No+Image';
 
@@ -24,8 +23,6 @@ export interface RelatedProduct {
   price: string;
   sale_price: string | null;
   image: string;
-  gallery_images?: string[];
-  variants?: ProductVariant[];
   discount_percentage: number;
   created_at?: string;
 }
@@ -44,7 +41,6 @@ export interface Product {
   image: string;
   image_url: string;
   gallery_images: string[];
-  variants?: ProductVariant[];
   sku: string;
   stock: number;
   stock_status: string;
@@ -64,45 +60,17 @@ export default function ProductDetailsClient({
   const { showToast } = useToast();
 
   const [product] = useState<Product>(initialProduct);
-  const variants: ProductVariant[] = Array.isArray(product?.variants)
-    ? product.variants.filter((v) => v.name && v.price)
-    : [];
-
-  const getMainImage = () => product.image || product.image_url || PLACEHOLDER_IMAGE_URL;
-
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(() => {
-    return variants.length > 0 ? variants[0] : null;
-  });
   const [selectedImage, setSelectedImage] = useState(() => {
-    const firstVar = variants.length > 0 ? variants[0] : null;
-    if (firstVar?.image && firstVar.image.trim() !== '') return firstVar.image;
     return product?.image || product?.image_url || PLACEHOLDER_IMAGE_URL;
   });
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
 
-  const baseSale = product?.sale_price ? parseFloat(String(product.sale_price).replace(/[^\d.]/g, '')) : 0;
-  const baseRegular = parseFloat(String(product?.regular_price || product?.price || '0').replace(/[^\d.]/g, '')) || 0;
+  const productPrice = product?.sale_price || product?.price || '0';
+  const originalPrice = product?.regular_price || product?.price || undefined;
 
-  let numPrice = baseSale > 0 && baseSale < baseRegular ? baseSale : baseRegular;
-  let numOrigPrice = baseSale > 0 && baseSale < baseRegular ? baseRegular : 0;
-
-  if (selectedVariant) {
-    const vPrice = parseFloat(String(selectedVariant.price || '0').replace(/[^\d.]/g, '')) || 0;
-    const vSale = selectedVariant.sale_price
-      ? parseFloat(String(selectedVariant.sale_price).replace(/[^\d.]/g, ''))
-      : 0;
-    if (vSale > 0 && vSale < vPrice) {
-      numPrice = vSale;
-      numOrigPrice = vPrice;
-    } else {
-      numPrice = vPrice;
-      numOrigPrice = 0;
-    }
-  }
-
-  const productPrice = String(numPrice);
-  const originalPrice = numOrigPrice > 0 ? String(numOrigPrice) : undefined;
+  const numPrice = parseFloat(String(productPrice).replace(/[^\d.]/g, '')) || 0;
+  const numOrigPrice = originalPrice ? parseFloat(String(originalPrice).replace(/[^\d.]/g, '')) : 0;
 
   const isNew = product?.created_at
     ? new Date().getTime() - new Date(product.created_at).getTime() < 14 * 24 * 60 * 60 * 1000
@@ -118,36 +86,18 @@ export default function ProductDetailsClient({
 
   const displayTitle = formatProductDisplayTitle(product?.title || product?.name);
 
-  const handleSelectVariant = (variant: ProductVariant) => {
-    setSelectedVariant(variant);
-    if (variant.image && variant.image.trim() !== '') {
-      setSelectedImage(variant.image);
-    } else {
-      setSelectedImage(getMainImage());
-    }
-  };
-
   const handleAddToCart = async () => {
     if (!product) return;
     setIsAdding(true);
-    const itemId = selectedVariant ? `${product.id}__${selectedVariant.id}` : String(product.id);
-    const itemName = selectedVariant ? `${displayTitle} (${selectedVariant.name})` : displayTitle;
-    const itemImage =
-      selectedVariant?.image && selectedVariant.image.trim() !== ''
-        ? selectedVariant.image
-        : getMainImage();
-
     addItem({
-      id: itemId,
-      productId: product.id,
-      variantName: selectedVariant?.name,
-      name: itemName,
+      id: String(product.id),
+      name: displayTitle,
       price: numPrice,
-      image: itemImage,
+      image: product.image || product.image_url || PLACEHOLDER_IMAGE_URL,
       quantity: quantity,
     });
 
-    showToast(`تمت إضافة "${itemName}" إلى سلة المشتريات`, 'success', {
+    showToast(`تمت إضافة "${displayTitle}" إلى سلة المشتريات`, 'success', {
       label: 'عرض سلة المشتريات ←',
       href: '/cart',
     });
@@ -159,6 +109,8 @@ export default function ProductDetailsClient({
     handleAddToCart();
     setTimeout(() => router.push('/checkout'), 300);
   };
+
+  const getMainImage = () => product.image || product.image_url || PLACEHOLDER_IMAGE_URL;
 
   const getGalleryImages = (): string[] => {
     try {
@@ -176,15 +128,7 @@ export default function ProductDetailsClient({
   };
 
   const gallery = getGalleryImages();
-  const variantImages = variants
-    .map((v) => v.image)
-    .filter((img): img is string => Boolean(img && img.trim() !== ''));
-  const allImages: string[] = [getMainImage()];
-  [...variantImages, ...gallery].forEach((img) => {
-    if (img && img.trim() !== '' && !allImages.includes(img)) {
-      allImages.push(img);
-    }
-  });
+  const allImages = [getMainImage(), ...gallery.filter((img) => img !== getMainImage())];
 
   return (
     <main className="min-h-screen bg-luxury-black font-cairo">
@@ -411,52 +355,6 @@ export default function ProductDetailsClient({
 
               {/* Action Area */}
               <div className="bg-luxury-dark border border-luxury-gold/30 p-5 sm:p-7 rounded-2xl space-y-5 shadow-2xl">
-                {/* Sizes / Variants Selector */}
-                {variants.length > 0 && (
-                  <div className="space-y-2.5 pb-4 border-b border-luxury-gold/15">
-                    <div className="flex items-center justify-between">
-                      <span className="text-white font-bold text-sm sm:text-base">اختر الحجم / الوزن:</span>
-                      {selectedVariant && (
-                        <span className="text-luxury-gold text-xs sm:text-sm font-semibold">
-                          {selectedVariant.name}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2.5">
-                      {variants.map((variant) => {
-                        const isSelected = selectedVariant?.id === variant.id;
-                        const vDisplayPrice =
-                          variant.sale_price &&
-                          parseFloat(variant.sale_price) > 0 &&
-                          parseFloat(variant.sale_price) < parseFloat(variant.price)
-                            ? variant.sale_price
-                            : variant.price;
-                        return (
-                          <button
-                            key={variant.id}
-                            type="button"
-                            onClick={() => handleSelectVariant(variant)}
-                            className={`px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
-                              isSelected
-                                ? 'bg-luxury-gold text-luxury-black border-luxury-gold shadow-lg shadow-luxury-gold/25 scale-[1.02]'
-                                : 'bg-luxury-black/80 text-gray-200 border-luxury-gold/25 hover:border-luxury-gold/60'
-                            }`}
-                          >
-                            <span>{variant.name}</span>
-                            <span
-                              className={`font-mono text-[11px] ${
-                                isSelected ? 'text-luxury-black/80' : 'text-luxury-gold'
-                              }`}
-                            >
-                              ({vDisplayPrice} ر.س)
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
                 {/* Quantity */}
                 <div className="flex items-center justify-between">
                   <span className="text-white font-bold text-sm sm:text-base">الكمية المطلوبة:</span>

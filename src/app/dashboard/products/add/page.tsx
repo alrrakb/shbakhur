@@ -8,8 +8,6 @@ import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import RichTextEditor from '@/components/RichTextEditor';
 import { sanitizeFilename } from '@/lib/storage';
-import ProductVariantsEditor from '@/components/dashboard/ProductVariantsEditor';
-import type { ProductVariant } from '@/types/product';
 
 export default function AddProduct() {
   const router = useRouter();
@@ -31,7 +29,6 @@ export default function AddProduct() {
     stock_status: 'instock',
     featured_image: '',
     gallery_images: [] as string[],
-    variants: [] as ProductVariant[],
     categories: [] as string[],
     is_active: true,
   });
@@ -160,7 +157,6 @@ export default function AddProduct() {
         stock_status: formData.stock_status,
         image: formData.featured_image,
         gallery_images: formData.gallery_images,
-        variants: formData.variants.filter((v) => v.name.trim() && String(v.price).trim()),
         is_active: formData.is_active,
       };
 
@@ -544,12 +540,6 @@ export default function AddProduct() {
             />
           </div>
         </div>
-
-        {/* Product Sizes / Variants */}
-        <ProductVariantsEditor
-          variants={formData.variants}
-          onChange={(variants) => setFormData(prev => ({ ...prev, variants }))}
-        />
 
         {/* Submit Buttons */}
         <div className="flex gap-4 pt-4">

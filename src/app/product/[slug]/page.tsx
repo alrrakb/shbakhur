@@ -86,7 +86,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       if (relatedIds.length > 0) {
         const { data: relProds } = await supabase
           .from('products')
-          .select('id, title, short_description, slug, price, sale_price, image, gallery_images, variants, discount_percentage, created_at')
+          .select('id, title, short_description, slug, price, sale_price, image, discount_percentage, created_at')
           .in('id', relatedIds)
           .eq('is_active', true)
           .limit(4);
@@ -99,8 +99,6 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           price: p.price || '0',
           sale_price: p.sale_price || null,
           image: p.image || '',
-          gallery_images: Array.isArray(p.gallery_images) ? p.gallery_images : [],
-          variants: Array.isArray(p.variants) ? p.variants : [],
           discount_percentage: p.discount_percentage || 0,
           created_at: p.created_at,
         }));

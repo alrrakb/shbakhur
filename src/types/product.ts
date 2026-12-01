@@ -7,14 +7,6 @@ export interface ProductCategory {
   parent_id?: string | null;
 }
 
-export interface ProductVariant {
-  id: string;
-  name: string;
-  price: string;
-  sale_price?: string;
-  image?: string;
-}
-
 export interface Product {
   id: number | string;
   title: string;
@@ -25,8 +17,6 @@ export interface Product {
   regular_price?: string;
   sku?: string;
   image: string;
-  gallery_images?: string[];
-  variants?: ProductVariant[];
   short_description?: string;
   created_at?: string;
   categories: ProductCategory[];
