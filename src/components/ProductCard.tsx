@@ -8,6 +8,8 @@ import { useCart } from '@/context/CartContext';
 import { useToast } from '@/context/ToastContext';
 import { generateProductImageAlt } from '@/lib/imageSeo';
 import { formatProductDisplayTitle } from '@/lib/productUtils';
+import ProductQuickViewModal from '@/components/ProductQuickViewModal';
+import type { ProductVariant } from '@/types/product';
 
 const PLACEHOLDER_IMAGE = 'https://placehold.co/400x400/1a1a1a/D4AF37?text=No+Image';
 
@@ -19,6 +21,8 @@ interface Product {
   sale_price?: string;
   regular_price?: string;
   image: string;
+  gallery_images?: string[];
+  variants?: ProductVariant[];
   short_description?: string;
   created_at?: string;
   categories?: { id: number | string; name: string; slug: string }[];
@@ -34,6 +38,10 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const { showToast } = useToast();
 
   const [isAdded, setIsAdded] = useState(false);
+  const [isQuickViewOpen, setIsQuickViewOpen] = useState(false);
+
+  const variants = Array.isArray(product.variants) ? product.variants.filter((v) => v.name && v.price) : [];
+  const hasVariants = variants.length > 0;
 
   const productName = formatProductDisplayTitle(product.title);
   const productSlug = product.slug || String(product.id);
@@ -59,10 +67,15 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (hasVariants) {
+      setIsQuickViewOpen(true);
+      return;
+    }
     const priceStr = String(productPrice || '0');
     const priceNum = parseInt(priceStr.replace(/[^\d]/g, '')) || 0;
     addItem({
       id: String(product.id),
+      productId: product.id,
       name: productName,
       price: priceNum,
       image: product.image || '',
@@ -112,7 +125,30 @@ export default function ProductCard({ product, index }: ProductCardProps) {
               جديد
             </span>
           )}
+          {hasVariants && (
+            <span className="bg-black/80 text-luxury-gold border border-luxury-gold/40 font-bold text-[10px] px-2 py-0.5 rounded-full shadow-lg pointer-events-auto backdrop-blur-sm">
+              {variants.length} أحجام
+            </span>
+          )}
         </div>
+
+        {/* Quick View Popup Trigger */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsQuickViewOpen(true);
+          }}
+          title="معاينة سريعة واختيار الحجم"
+          aria-label="معاينة سريعة"
+          className="absolute top-2.5 left-2.5 z-30 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/75 hover:bg-luxury-gold text-luxury-gold hover:text-luxury-black border border-luxury-gold/35 flex items-center justify-center shadow-lg backdrop-blur-sm transition-all cursor-pointer"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+          </svg>
+        </button>
 
         {/* Desktop: Full-width button slides up from bottom of image on hover without covering the product */}
         <div className="hidden lg:block absolute bottom-0 inset-x-0 p-2.5 z-20 translate-y-full opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-out bg-gradient-to-t from-black/95 via-black/60 to-transparent pt-6 pointer-events-none">
@@ -230,6 +266,13 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       {/* Gold Corner Accents */}
       <div className="absolute top-0 right-0 w-0 h-0 border-r-[30px] border-r-transparent border-t-[30px] border-t-luxury-gold/30 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
       <div className="absolute bottom-0 left-0 w-0 h-0 border-l-[30px] border-l-transparent border-b-[30px] border-b-luxury-gold/30 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+
+      {/* Quick View & Size Selection Modal */}
+      <ProductQuickViewModal
+        product={product}
+        isOpen={isQuickViewOpen}
+        onClose={() => setIsQuickViewOpen(false)}
+      />
     </motion.div>
   );
 }

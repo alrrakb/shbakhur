@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import RichTextEditor from '@/components/RichTextEditor';
 import { sanitizeFilename } from '@/lib/storage';
+import ProductVariantsEditor from '@/components/dashboard/ProductVariantsEditor';
+import type { ProductVariant } from '@/types/product';
 
 interface Product {
   id: number;
@@ -25,6 +27,7 @@ interface Product {
   manage_stock: string;
   featured_image: string;
   gallery_images: string[];
+  variants: ProductVariant[];
   categories: string[];
   is_active: boolean;
 }
@@ -58,6 +61,7 @@ export default function EditProduct() {
     manage_stock: 'no',
     featured_image: '',
     gallery_images: [],
+    variants: [],
     categories: [],
     is_active: true,
   });
@@ -99,6 +103,7 @@ export default function EditProduct() {
             manage_stock: productRes.data.manage_stock || 'no',
             featured_image: productRes.data.image || productRes.data.featured_image || '',
             gallery_images: Array.isArray(productRes.data.gallery_images) ? productRes.data.gallery_images : [],
+            variants: Array.isArray(productRes.data.variants) ? productRes.data.variants : [],
             categories: Array.isArray(productRes.data.categories) ? productRes.data.categories : [],
             is_active: productRes.data.is_active !== false,
           });
@@ -230,6 +235,7 @@ export default function EditProduct() {
         stock_status: formData.stock_status,
         image: formData.featured_image,
         gallery_images: formData.gallery_images,
+        variants: formData.variants.filter((v) => v.name.trim() && String(v.price).trim()),
         is_active: formData.is_active,
         category_id: selectedCategories.length > 0 ? selectedCategories[0] : null,
       };
@@ -621,6 +627,12 @@ export default function EditProduct() {
             />
           </div>
         </div>
+
+        {/* Product Sizes / Variants */}
+        <ProductVariantsEditor
+          variants={formData.variants}
+          onChange={(variants) => setFormData(prev => ({ ...prev, variants }))}
+        />
 
         {/* Submit Buttons */}
         <div className="flex gap-4 pt-4">
