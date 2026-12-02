@@ -195,7 +195,7 @@ export default function CartPage() {
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3">سلتك بانتظار نفحاتك المفضلة</h2>
                 <p className="text-gray-400 mb-8 max-w-md mx-auto text-sm sm:text-base leading-relaxed">
-                  لم تقم بإضافة أي منتج بعد. تصفح تشكيلتنا الحصرية من أجود أنواع العود الملكي، البخور الطبيعي، والمخلطات الشرقية.
+                  لم تقم بإضافة أي منتج بعد. تصفح تشكيلتنا الحصرية من أجود أنواع العود الفاخر، البخور الطبيعي، والمخلطات الشرقية.
                 </p>
 
                 <div className="flex flex-wrap justify-center gap-3 sm:gap-4 mb-8">
@@ -419,7 +419,7 @@ export default function CartPage() {
                             </span>
                           </h4>
                           <p className="text-xs text-gray-400 mt-0.5">
-                            نوفر تغليفاً ملكياً فاخراً مع بطاقة إهداء مخصصة ومختومة باسمك
+                            نوفر تغليفاً فاخراً وأنيقاً مع بطاقة إهداء مخصصة ومختومة باسمك
                           </p>
                         </div>
                       </div>
@@ -476,7 +476,7 @@ export default function CartPage() {
                               rows={2}
                               value={giftOptions.giftMessage}
                               onChange={(e) => setGiftOptions((prev) => ({ ...prev, isGift: true, giftMessage: e.target.value }))}
-                              placeholder="اكتب عبارة الإهداء اللطيفة التي ترغب بطباعتها داخل الصندوق الملكي..."
+                              placeholder="اكتب عبارة الإهداء اللطيفة التي ترغب بطباعتها داخل الصندوق الفاخر..."
                               className="w-full bg-luxury-black border border-luxury-gold/30 rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-luxury-gold resize-none"
                             />
                           </div>

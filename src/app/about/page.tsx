@@ -43,7 +43,7 @@ export default function AboutPage() {
               <div className="relative aspect-square md:aspect-[4/3] bg-luxury-dark rounded-md overflow-hidden border border-luxury-gold/30 shadow-2xl group">
                 <Image
                   src="/about-luxury-oud.jpg"
-                  alt="متجر SH للبخور والعطور الفاخرة - عود طبيعي ومبخرة ملكية"
+                  alt="متجر SH للبخور والعطور الفاخرة - عود طبيعي ومبخرة فاخرة"
                   fill
                   sizes="(max-width: 768px) 100vw, 50vw"
                   className="object-cover object-center transform group-hover:scale-105 transition-transform duration-700 ease-out"
@@ -53,10 +53,10 @@ export default function AboutPage() {
                 <div className="absolute bottom-4 right-4 left-4 p-3 bg-luxury-black/80 backdrop-blur-md rounded border border-luxury-gold/20 flex items-center justify-between">
                   <div>
                     <span className="text-[10px] uppercase font-cormorant tracking-widest text-luxury-gold block">
-                      ROYAL ESSENCE · SH BAKHUR
+                      LUXURY ESSENCE · SH BAKHUR
                     </span>
                     <span className="text-xs font-bold text-white font-readex">
-                      أصالة العود الطبيعي والبخور الملكي
+                      أصالة العود الطبيعي والبخور الفاخر
                     </span>
                   </div>
                   <span className="text-luxury-gold text-lg">✦</span>

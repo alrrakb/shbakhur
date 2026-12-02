@@ -50,7 +50,7 @@ export function formatProductDisplayTitle(rawTitle?: string): string {
 
     // Generic fallback for any title ending with a warehouse code
     // If it doesn't already have luxury qualifiers, we append appropriate nuance
-    const hasLuxuryQualifier = /فاخر|ملكي|طبيعي|سوبر|بيور|معتق|ملوكي|أصيل|بلس/i.test(baseTitle);
+    const hasLuxuryQualifier = /فاخر|طبيعي|سوبر|بيور|معتق|أصيل|بلس/i.test(baseTitle);
     
     if (hasLuxuryQualifier) {
       return `${baseTitle} (${code})`;

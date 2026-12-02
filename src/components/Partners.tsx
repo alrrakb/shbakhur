@@ -20,8 +20,8 @@ const BRAND_METADATA: Record<string, { enName: string; crest: string }> = {
   'شانيل': { enName: 'CHANEL', crest: 'CC' },
   'غوتشي': { enName: 'GUCCI', crest: 'GG' },
   'إيف سان لوران': { enName: 'YVES SAINT LAURENT', crest: 'YSL' },
-  'العود الطبيعي': { enName: 'ROYAL NATURAL OUD', crest: 'عود' },
-  'العود الطبيعي الملكي': { enName: 'ROYAL NATURAL OUD', crest: 'عود' },
+  'العود الطبيعي': { enName: 'LUXURY NATURAL OUD', crest: 'عود' },
+  'العود الطبيعي الفاخر': { enName: 'LUXURY NATURAL OUD', crest: 'عود' },
 };
 
 const defaultSettings = {
@@ -60,7 +60,7 @@ export default function Partners() {
             { id: 3, name: 'شانيل', country: 'أيقونات العطور الكلاسيكية' },
             { id: 4, name: 'غوتشي', country: 'العطور الإيطالية الراقية' },
             { id: 5, name: 'إيف سان لوران', country: 'العطور العالمية المميزة' },
-            { id: 6, name: 'العود الطبيعي الملكي', country: 'أجود مصادر العود المعتمدة' },
+            { id: 6, name: 'العود الطبيعي الفاخر', country: 'أجود مصادر العود المعتمدة' },
           ]);
         }
       } catch (e) {
@@ -150,7 +150,7 @@ export default function Partners() {
                         </span>
                       ) : (
                         <div className="flex items-center gap-1.5 font-serif font-black text-sm sm:text-base text-luxury-gold tracking-widest group-hover:scale-105 transition-transform">
-                          <span>ROYAL OUD</span>
+                          <span>LUXURY OUD</span>
                         </div>
                       )}
                     </div>

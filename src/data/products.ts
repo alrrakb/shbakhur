@@ -47,7 +47,7 @@ export const products: Product[] = [
   },
   {
     id: 5,
-    name: 'عود أصفهان الملكي',
+    name: 'عود أصفهان الفاخر',
     price: 1200,
     image: '/og-image.png',
     category: 'عود طبيعي',

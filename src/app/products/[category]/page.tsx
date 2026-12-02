@@ -158,7 +158,7 @@ export default async function CategoryPage({
   }
   else if (slug === 'best-offers' || slug === 'sale' || slug === 'عروضنا-المميزة' || slug === 'special-offers' || slug === 'عروضنا') {
     pageTitle = 'عروضنا المميزة';
-    pageDesc = 'تخفيضات وباقات ملكية استثنائية على تشكيلات العود والبخور الفاخر';
+    pageDesc = 'تخفيضات وباقات فاخرة استثنائية على تشكيلات العود والبخور الفاخر';
     rawProducts = await getSaleProducts();
   }
   else if (slug === 'oud' || slug === 'bakhour' || slug === 'البخور-والعود' || slug === 'bakhour-oud') {

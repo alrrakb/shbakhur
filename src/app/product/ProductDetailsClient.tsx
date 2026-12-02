@@ -461,7 +461,7 @@ export default function ProductDetailsClient({
                     </svg>
                   </div>
                   <div className="text-xs">
-                    <strong className="text-white block">تغليف هدايا ملكي</strong>
+                    <strong className="text-white block">تغليف هدايا فاخر</strong>
                     <span className="text-gray-400">متاح مجاناً عند الطلب بالسلة</span>
                   </div>
                 </div>

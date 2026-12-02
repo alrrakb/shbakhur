@@ -261,7 +261,7 @@ export default function Hero() {
                 </span>
                 <span className="text-luxury-gold/40 text-xs hidden sm:inline">|</span>
                 <span className="text-luxury-gold/80 text-[11px] font-cormorant tracking-[0.2em] uppercase font-semibold hidden sm:inline">
-                  ROYAL COLLECTION
+                  LUXURY COLLECTION
                 </span>
               </div>
 

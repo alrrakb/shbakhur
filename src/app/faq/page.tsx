@@ -9,14 +9,14 @@ import { getStoreWhatsAppNumber } from '@/lib/database';
 export const metadata: Metadata = {
   title: 'الأسئلة الشائعة | متجر SH للبخور والعطور الفاخرة',
   description:
-    'إجابات شاملة حول الشحن السريع، سياسة الاستبدال والاسترجاع، ضمان أصالة العود والبخور، وطرق العناية بالعطور الملكية في متجر SH للبخور.',
+    'إجابات شاملة حول الشحن السريع، سياسة الاستبدال والاسترجاع، ضمان أصالة العود والبخور، وطرق العناية بالعطور الفاخرة في متجر SH للبخور.',
   alternates: {
     canonical: '/faq',
   },
   openGraph: {
     title: 'الأسئلة الشائعة | متجر SH للبخور والعطور الفاخرة',
     description:
-      'إجابات شاملة حول الشحن السريع، سياسة الاستبدال والاسترجاع، ضمان أصالة العود والبخور، وطرق العناية بالعطور الملكية في متجر SH للبخور.',
+      'إجابات شاملة حول الشحن السريع، سياسة الاستبدال والاسترجاع، ضمان أصالة العود والبخور، وطرق العناية بالعطور الفاخرة في متجر SH للبخور.',
     url: 'https://shbkhur.com/faq',
     siteName: 'SH BAKHUR',
     locale: 'ar_SA',
@@ -70,7 +70,7 @@ export default async function FAQPage() {
           <div className="absolute inset-0 bg-radial-gradient from-luxury-gold/5 via-transparent to-transparent pointer-events-none" />
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
             <span className="inline-block px-3.5 py-1 text-xs font-bold text-luxury-gold bg-luxury-gold/10 border border-luxury-gold/25 rounded-full mb-4">
-              مركز المساعدة والخدمة الملكية
+              مركز المساعدة والخدمة المميزة
             </span>
             <h1 className="text-3xl sm:text-5xl font-bold text-white mb-4 tracking-tight">
               الأسئلة <span className="text-luxury-gold">الشائعة</span>
@@ -105,7 +105,7 @@ export default async function FAQPage() {
               هل لديك استفسار خاص لم تجد إجابته هنا؟
             </h2>
             <p className="text-gray-400 text-sm sm:text-base max-w-xl mx-auto mb-8 leading-relaxed">
-              يسعد مستشارو العطور والبخور الملكيون في متجر SH بخدمتكم وتلبية كافة طلباتكم الخاصة على مدار الساعة عبر الواتساب.
+              يسعد مستشارو العطور والبخور المختصون في متجر SH بخدمتكم وتلبية كافة طلباتكم الخاصة على مدار الساعة عبر الواتساب.
             </p>
             <a
               href={whatsappUrl}

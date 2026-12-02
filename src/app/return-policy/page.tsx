@@ -171,7 +171,7 @@ export default async function ReturnPolicyPage() {
               </div>
               <div className="text-gray-300 text-sm sm:text-base leading-relaxed space-y-4 font-readex">
                 <p>
-                  نظراً لطبيعة منتجات العطور والبخور وحرصاً على معايير الصحة والسلامة وجودة المنتج الملكية، تسري الشروط والضوابط التالية:
+                  نظراً لطبيعة منتجات العطور والبخور وحرصاً على معايير الصحة والسلامة وجودة المنتج العالية، تسري الشروط والضوابط التالية:
                 </p>
                 
                 <div className="p-4 bg-luxury-black/70 rounded border border-luxury-gold/15 space-y-2">
@@ -185,7 +185,7 @@ export default async function ReturnPolicyPage() {
 
                 <div className="p-4 bg-luxury-black/70 rounded border border-luxury-gold/15 space-y-2">
                   <h4 className="text-luxury-gold font-bold text-base flex items-center gap-2">
-                    <span>💧</span> دهن العود والمخلطات الملكية:
+                    <span>💧</span> دهن العود والمخلطات الفاخرة:
                   </h4>
                   <p className="text-gray-400 text-xs sm:text-sm">
                     تُشترط التجربة بنقطة واحدة على قماش خارجي أو منديل تجربة، <strong>ويُمنع ملامسة ميل المرود للجلد مباشرة</strong> لدواعي النظافة والصحة العامة المعتمدة من هيئة الغذاء والدواء.
@@ -359,7 +359,7 @@ export default async function ReturnPolicyPage() {
               هل ترغب في بدء طلب استبدال أو استرجاع الآن؟
             </h2>
             <p className="text-gray-400 text-sm sm:text-base max-w-xl mx-auto mb-8 leading-relaxed font-readex">
-              فريق العناية الملكية بالعملاء في متجر SH متواجد لخدمتك ومساعدتك في إتمام طلبك بكل سهولة ويسر.
+              فريق العناية بالعملاء في متجر SH متواجد لخدمتك ومساعدتك في إتمام طلبك بكل سهولة ويسر.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <a

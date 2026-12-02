@@ -203,7 +203,7 @@ export default function Footer() {
             © {new Date().getFullYear()} SH للبخور. {settings.copyright}.
           </p>
           <span className="text-luxury-gold/60 text-xs font-cormorant tracking-[0.25em] uppercase">
-            SH BAKHUR · LUXURY ARABIAN ESSENCES & ROYAL PERFUMES
+            SH BAKHUR · LUXURY ARABIAN ESSENCES & FINE PERFUMES
           </span>
         </div>
       </div>

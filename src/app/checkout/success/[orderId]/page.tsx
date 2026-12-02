@@ -139,7 +139,7 @@ export default function CheckoutSuccess({ params }: { params: Promise<{ orderId:
             transition={{ delay: 0.25 }}
             className="text-gray-300 text-sm sm:text-base mb-8 max-w-lg mx-auto leading-relaxed"
           >
-            شكرًا لاختيارك <strong className="text-white">متجر SH للبخور والعطور الفاخرة</strong>. تم إرسال إشعار فوري لفريق التجهيز للبدء في إعداد طلبيتك بعناية ملكية وتغليف فاخر.
+            شكرًا لاختيارك <strong className="text-white">متجر SH للبخور والعطور الفاخرة</strong>. تم إرسال إشعار فوري لفريق التجهيز للبدء في إعداد طلبيتك بعناية فائقة وتغليف فاخر.
           </motion.p>
 
           {/* Order ID Card with 1-Click Copy */}
@@ -197,7 +197,7 @@ export default function CheckoutSuccess({ params }: { params: Promise<{ orderId:
                   2
                 </div>
                 <h4 className="text-luxury-gold text-xs font-bold">التجهيز والتغليف</h4>
-                <p className="text-[10px] text-gray-400 mt-0.5">تغليف ملكي محكم</p>
+                <p className="text-[10px] text-gray-400 mt-0.5">تغليف فاخر محكم</p>
               </div>
 
               <div className="bg-luxury-black/40 border border-white/10 rounded-xl p-3">

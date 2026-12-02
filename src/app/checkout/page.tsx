@@ -435,7 +435,7 @@ export default function CheckoutPage() {
                   </div>
                   <div>
                     <p className="text-white font-bold text-sm">شحن وتوصيل رسمي لكافة مدن ومناطق المملكة</p>
-                    <p className="text-gray-400 text-xs mt-0.5">تصلك شحنتك مغلفة بعناية ملكية ومحمية بضمان سلامة وصول العطور</p>
+                    <p className="text-gray-400 text-xs mt-0.5">تصلك شحنتك مغلفة بعناية فائقة ومحمية بضمان سلامة وصول العطور</p>
                   </div>
                 </div>
 

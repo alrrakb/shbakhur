@@ -186,7 +186,7 @@ export default async function PrivacyPolicyPage() {
                   <div className="p-4 bg-luxury-black/60 rounded border border-luxury-gold/15">
                     <h5 className="font-bold text-luxury-gold text-sm mb-1">📱 الإشعارات وخدمة العملاء:</h5>
                     <p className="text-gray-400 text-xs">
-                      إرسال رسائل تحديث الشحن عبر الواتساب، والرد على استفساراتكم وتقديم الدعم الفني الملكي السريع.
+                      إرسال رسائل تحديث الشحن عبر الواتساب، والرد على استفساراتكم وتقديم الدعم الفني السريع.
                     </p>
                   </div>
                   <div className="p-4 bg-luxury-black/60 rounded border border-luxury-gold/15">
