@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Infinity } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import RichTextEditor from '@/components/RichTextEditor';
 import { sanitizeFilename } from '@/lib/storage';
 
@@ -184,6 +185,12 @@ export default function AddProduct() {
         await supabase.from('product_categories').insert(catInserts);
       }
 
+      logAdminActivity({
+        actionType: 'create',
+        section: 'products',
+        description: `قام بإضافة منتج جديد: ${formData.title}`,
+        targetId: newProduct?.id,
+      });
       showToast('تم إضافة المنتج بنجاح', 'success');
       router.push('/dashboard/products');
     } catch (error) {

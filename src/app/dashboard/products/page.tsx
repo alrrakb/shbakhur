@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Plus, Upload, Download, Trash2, Edit3, ChevronDown, FileSpreadsheet, FileCode, Search, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import {
   exportProductsToCsv,
   downloadCsv,
@@ -136,6 +137,12 @@ export default function ProductsList() {
       if (error) throw error;
 
       setProducts(prev => prev.filter(p => p.id !== deleteModal.product!.id));
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'products',
+        description: `قام بحذف المنتج: ${deleteModal.product.title}`,
+        targetId: deleteModal.product.id,
+      });
       showToast('تم حذف المنتج بنجاح', 'success');
     } catch (error) {
       console.error('Error deleting product:', error);
@@ -158,6 +165,11 @@ export default function ProductsList() {
       if (error) throw error;
 
       setProducts(prev => prev.filter(p => !selectedProducts.has(p.id)));
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'products',
+        description: `قام بحذف ${idsToDelete.length} منتجات دفعة واحدة`,
+      });
       setSelectedProducts(new Set());
       showToast(`تم حذف ${idsToDelete.length} منتج بنجاح`, 'success');
     } catch (error) {

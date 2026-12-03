@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Edit3, Trash2, FolderTree, AlertTriangle, Layers, X, Globe } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import { revalidateSite } from '@/app/actions/revalidate';
 import DashboardRefreshButton from '@/components/DashboardRefreshButton';
 
@@ -83,12 +84,23 @@ export default function CategoriesManagement() {
           .update({ name: formData.name, slug: formData.slug, taxonomy: 'product_cat', parent_id: parentIdVal })
           .eq('id', editingCategory.id);
         if (error) throw error;
+        logAdminActivity({
+          actionType: 'update',
+          section: 'categories',
+          description: `قام بتعديل التصنيف: ${formData.name}`,
+          targetId: editingCategory.id,
+        });
         showToast('تم تحديث التصنيف بنجاح', 'success');
       } else {
         const { error } = await supabase
           .from('categories')
           .insert({ name: formData.name, slug: formData.slug, taxonomy: 'product_cat', parent_id: parentIdVal });
         if (error) throw error;
+        logAdminActivity({
+          actionType: 'create',
+          section: 'categories',
+          description: `قام بإضافة تصنيف جديد: ${formData.name}`,
+        });
         showToast('تم إضافة التصنيف بنجاح', 'success');
       }
 
@@ -146,6 +158,12 @@ export default function CategoriesManagement() {
       const { error } = await supabase.from('categories').delete().eq('id', deleteTarget.id);
       if (error) throw error;
       setCategories(prev => prev.filter(c => c.id !== deleteTarget.id));
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'categories',
+        description: `قام بحذف التصنيف: ${deleteTarget.name}`,
+        targetId: deleteTarget.id,
+      });
       showToast('تم حذف التصنيف بنجاح', 'success');
     } catch (error) {
       console.error('Error deleting:', error);
@@ -231,6 +249,12 @@ export default function CategoriesManagement() {
 
       await revalidateSite();
       fetchData();
+      logAdminActivity({
+        actionType: 'toggle',
+        section: 'categories',
+        description: newActive ? `قام بتفعيل تصنيف: ${category.name}` : `قام بإيقاف تصنيف: ${category.name}`,
+        targetId: category.id,
+      });
       showToast(
         newActive ? `تم تفعيل تصنيف "${category.name}"` : `تم إيقاف تصنيف "${category.name}"`,
         'success'

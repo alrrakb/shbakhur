@@ -15,6 +15,8 @@ import {
   Edit3,
   AlertTriangle,
   Crown,
+  Activity,
+  RefreshCw,
 } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
 import {
@@ -22,6 +24,41 @@ import {
   type AdminPermission,
   type AdminUserRecord,
 } from '@/lib/permissions';
+
+interface ActivityLogItem {
+  id: string;
+  admin_id: string;
+  username: string;
+  action_type: string;
+  section: string;
+  description: string;
+  target_id: string | null;
+  created_at: string;
+}
+
+const ACTION_BADGES: Record<string, { label: string; className: string }> = {
+  create: { label: 'إضافة', className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  update: { label: 'تعديل', className: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+  toggle: { label: 'حالة', className: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  delete: { label: 'حذف', className: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  shipping: { label: 'شحن', className: 'bg-purple-500/15 text-purple-300 border-purple-500/30' },
+  security: { label: 'أمان', className: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
+  login: { label: 'دخول', className: 'bg-luxury-gold/15 text-luxury-gold border-luxury-gold/30' },
+  logout: { label: 'خروج', className: 'bg-white/10 text-gray-300 border-white/20' },
+};
+
+const SECTION_LABELS: Record<string, string> = {
+  all: 'الكل',
+  discounts: 'الخصومات',
+  products: 'المنتجات',
+  categories: 'التصنيفات',
+  orders: 'الطلبات',
+  customers: 'العملاء',
+  content: 'المحتوى',
+  seo: 'SEO',
+  admins: 'المشرفين',
+  auth: 'تسجيل الدخول',
+};
 
 function getRemainingDays(purgeAfter: string | null): number {
   if (!purgeAfter) return 14;
@@ -54,6 +91,38 @@ export default function AdminsManagementPage() {
     password: string;
   } | null>(null);
   const [copiedField, setCopiedField] = useState<'pass' | 'all' | null>(null);
+
+  // Activity Log Modal State
+  const [activityTarget, setActivityTarget] = useState<AdminUserRecord | null>(null);
+  const [activityLogs, setActivityLogs] = useState<ActivityLogItem[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activitySectionFilter, setActivitySectionFilter] = useState<string>('all');
+
+  const fetchActivityLogs = useCallback(async (targetUser: AdminUserRecord, section = 'all') => {
+    setActivityLoading(true);
+    try {
+      const res = await fetch(
+        `/api/admin/activity?adminId=${encodeURIComponent(targetUser.id)}&section=${encodeURIComponent(section)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'فشل تحميل سجل النشاط', 'error');
+        return;
+      }
+      setActivityLogs(data.logs || []);
+    } catch {
+      showToast('حدث خطأ في الاتصال بالخادم', 'error');
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [showToast]);
+
+  const openActivityModal = (targetUser: AdminUserRecord) => {
+    setActivityTarget(targetUser);
+    setActivitySectionFilter('all');
+    fetchActivityLogs(targetUser, 'all');
+  };
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -322,10 +391,20 @@ export default function AdminsManagementPage() {
                     </div>
                   </div>
 
-                  {/* Actions (Super Admin controls sub-admins) */}
-                  {!user.is_super_admin && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {user.status === 'active' && (
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openActivityModal(user)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-luxury-gold/10 hover:bg-luxury-gold text-luxury-gold hover:text-luxury-black border border-luxury-gold/35 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      <span>سجل النشاط</span>
+                    </button>
+
+                    {!user.is_super_admin && (
+                      <>
+                        {user.status === 'active' && (
                         <>
                           <button
                             type="button"
@@ -407,8 +486,9 @@ export default function AdminsManagementPage() {
                           <span>استعادة الحساب الآن</span>
                         </button>
                       )}
-                    </div>
-                  )}
+                      </>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -720,6 +800,149 @@ export default function AdminsManagementPage() {
                 >
                   إغلاق
                 </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Admin Activity Log Popup Modal */}
+      <AnimatePresence>
+        {activityTarget && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm"
+            onClick={() => setActivityTarget(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-2xl max-h-[88vh] flex flex-col bg-[#141414] border border-luxury-gold/35 rounded-2xl shadow-2xl overflow-hidden"
+            >
+              {/* Modal Header */}
+              <div className="p-5 border-b border-luxury-gold/15 flex items-center justify-between gap-3 bg-luxury-black/50">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-luxury-gold/15 border border-luxury-gold/30 flex items-center justify-center text-luxury-gold">
+                    <Activity className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-white">
+                      سجل نشاط الحساب:{' '}
+                      <span className="text-luxury-gold font-mono" dir="ltr">
+                        @{activityTarget.username}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-gray-400">
+                      رصد دقيق ومباشر لجميع العمليات والتحركات المسجلة على هذا الحساب
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fetchActivityLogs(activityTarget, activitySectionFilter)}
+                    disabled={activityLoading}
+                    title="تحديث السجل"
+                    className="p-2 rounded-lg bg-luxury-dark hover:bg-luxury-gold/15 text-luxury-gold border border-luxury-gold/25 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${activityLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActivityTarget(null)}
+                    className="w-8 h-8 rounded-lg bg-luxury-dark text-gray-400 hover:text-white border border-white/10 flex items-center justify-center cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* Section Filter Bar */}
+              <div className="px-5 py-3 border-b border-luxury-gold/10 flex flex-wrap gap-1.5 bg-luxury-black/25">
+                {Object.entries(SECTION_LABELS).map(([secKey, secLabel]) => {
+                  const active = activitySectionFilter === secKey;
+                  return (
+                    <button
+                      key={secKey}
+                      type="button"
+                      onClick={() => {
+                        setActivitySectionFilter(secKey);
+                        fetchActivityLogs(activityTarget, secKey);
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-luxury-gold text-luxury-black border-luxury-gold'
+                          : 'bg-luxury-dark text-gray-300 border-luxury-gold/20 hover:border-luxury-gold/50'
+                      }`}
+                    >
+                      {secLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Timeline Body */}
+              <div className="flex-1 overflow-y-auto p-5">
+                {activityLoading ? (
+                  <div className="py-12 text-center text-gray-400 text-sm">
+                    جاري تحميل سجل النشاط...
+                  </div>
+                ) : activityLogs.length === 0 ? (
+                  <div className="py-12 text-center space-y-2">
+                    <p className="text-gray-300 text-sm font-semibold">
+                      لا توجد أنشطة مسجلة لهذا الحساب حتى الآن
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      سيتم رصد وتسجيل أي حركة يقوم بها هذا الحساب فور تنفيذها بدقة.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {activityLogs.map((log) => {
+                      const badge = ACTION_BADGES[log.action_type] || {
+                        label: log.action_type,
+                        className: 'bg-white/10 text-gray-300 border-white/20',
+                      };
+                      const sectionName = SECTION_LABELS[log.section] || log.section;
+                      const formattedDate = new Date(log.created_at).toLocaleString('ar-SA', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
+
+                      return (
+                        <div
+                          key={log.id}
+                          className="p-3.5 rounded-xl bg-luxury-black/60 border border-luxury-gold/15 hover:border-luxury-gold/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${badge.className}`}
+                              >
+                                {badge.label}
+                              </span>
+                              <span className="text-[11px] px-2 py-0.5 rounded bg-luxury-dark text-luxury-gold/90 border border-luxury-gold/20">
+                                {sectionName}
+                              </span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-white leading-relaxed">
+                              {log.description}
+                            </p>
+                          </div>
+
+                          <span className="text-[11px] text-gray-400 font-mono shrink-0 self-end sm:self-center">
+                            {formattedDate}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>

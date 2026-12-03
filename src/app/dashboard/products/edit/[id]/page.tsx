@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Infinity } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import RichTextEditor from '@/components/RichTextEditor';
 import { sanitizeFilename } from '@/lib/storage';
 
@@ -251,6 +252,12 @@ export default function EditProduct() {
         await supabase.from('product_categories').insert(categoryLinks);
       }
 
+      logAdminActivity({
+        actionType: 'update',
+        section: 'products',
+        description: `قام بتعديل المنتج: ${formData.title}`,
+        targetId: formData.id,
+      });
       showToast('تم تحديث المنتج بنجاح', 'success');
       router.push('/dashboard/products');
     } catch (error) {

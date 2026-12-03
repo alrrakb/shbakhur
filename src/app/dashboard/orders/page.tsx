@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import {
   Eye,
   Edit,
@@ -182,6 +183,11 @@ export default function OrdersPage() {
     const { error } = await supabase.from('orders').delete().eq('is_test', true);
     if (!error) {
       setOrders(prev => prev.filter(o => !o.is_test));
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'orders',
+        description: `قام بحذف ${testOrders.length} طلبات تجريبية`,
+      });
       showToast(`تم حذف ${testOrders.length} طلب تجريبي`, 'success');
     } else {
       showToast('فشل حذف الطلبات التجريبية', 'error');
@@ -209,6 +215,13 @@ export default function OrdersPage() {
       const pdfUrl = data.pdf_url;
 
       showToast(`تم إصدار بوليصة الشحن بنجاح! رقم التتبع: ${trackingNumber}`, 'success');
+      const targetOrder = orders.find(o => o.id === orderId);
+      logAdminActivity({
+        actionType: 'shipping',
+        section: 'orders',
+        description: `قام بإصدار بوليصة شحن بوليصة للطلب (${targetOrder?.order_number || orderId}) - تتبع: ${trackingNumber}`,
+        targetId: orderId,
+      });
 
       // Update state immediately
       setOrders(prev =>
@@ -274,6 +287,13 @@ export default function OrdersPage() {
       if (!res.ok) throw new Error(data.error || 'فشل إلغاء الربط');
 
       showToast('تم إلغاء ربط البوليصة بنجاح', 'success');
+      const targetOrder = orders.find(o => o.id === orderId);
+      logAdminActivity({
+        actionType: 'shipping',
+        section: 'orders',
+        description: `قام بإلغاء ربط بوليصة الشحن عن الطلب (${targetOrder?.order_number || orderId})`,
+        targetId: orderId,
+      });
 
       setOrders(prev =>
         prev.map(o =>
@@ -316,6 +336,12 @@ export default function OrdersPage() {
       if (!res.ok) throw new Error(data.error || 'فشل حفظ بيانات الشحن');
 
       showToast('تم حفظ بيانات الشحن بنجاح', 'success');
+      logAdminActivity({
+        actionType: 'shipping',
+        section: 'orders',
+        description: `قام بإضافة رقم تتبع يدوي (${manualModal.tracking.trim()}) للطلب`,
+        targetId: manualModal.orderId,
+      });
 
       setOrders(prev =>
         prev.map(o =>
@@ -468,6 +494,13 @@ export default function OrdersPage() {
       if (selectedOrder) {
         setSelectedOrder(prev => (prev ? { ...prev, status: newStatus } : null));
       }
+      const targetOrder = orders.find(o => o.id === orderId);
+      logAdminActivity({
+        actionType: 'update',
+        section: 'orders',
+        description: `قام بتغيير حالة الطلب (${targetOrder?.order_number || orderId}) إلى: ${newStatus}`,
+        targetId: orderId,
+      });
       showToast('تم تحديث حالة الطلب بنجاح', 'success');
     } catch (error) {
       console.error('Error updating order:', error);
@@ -484,9 +517,16 @@ export default function OrdersPage() {
   const confirmDeleteOrder = async () => {
     const orderId = deleteConfirm.id;
     if (!orderId) return;
+    const targetOrder = orders.find(o => o.id === orderId);
     const { error } = await supabase.from('orders').delete().eq('id', orderId);
     if (!error) {
       setOrders(prev => prev.filter(o => o.id !== orderId));
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'orders',
+        description: `قام بحذف الطلب: ${targetOrder?.order_number || orderId}`,
+        targetId: orderId,
+      });
       showToast('تم حذف الطلب بنجاح', 'success');
     } else {
       showToast('فشل حذف الطلب', 'error');
@@ -498,6 +538,11 @@ export default function OrdersPage() {
     if (!confirm(`هل أنت متأكد من حذف ${selectedIds.length} طلب/طلبات؟`)) return;
     const { error } = await supabase.from('orders').delete().in('id', selectedIds);
     if (!error) {
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'orders',
+        description: `قام بحذف ${selectedIds.length} طلبات دفعة واحدة`,
+      });
       setOrders(prev => prev.filter(o => !selectedIds.includes(o.id)));
       showToast('تم حذف الطلبات المحددة', 'success');
       setSelectedIds([]);

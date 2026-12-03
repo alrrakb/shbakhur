@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase';
-import { generateStrongPassword, requireSuperAdmin } from '@/lib/adminAuthServer';
+import {
+  generateStrongPassword,
+  logAdminActivityServer,
+  requireSuperAdmin,
+} from '@/lib/adminAuthServer';
 import { DASHBOARD_PERMISSIONS, type AdminPermission } from '@/lib/permissions';
 
 const VALID_PERMISSION_KEYS = new Set<string>(DASHBOARD_PERMISSIONS.map((p) => p.key));
@@ -59,6 +63,17 @@ export async function PATCH(
         .single();
 
       if (error) throw error;
+
+      await logAdminActivityServer({
+        adminId: check.auth.admin.id,
+        username: check.auth.admin.username,
+        actionType: 'update',
+        section: 'admins',
+        description: `قام بتحديث صلاحيات حساب (@${target.username})`,
+        targetId: id,
+        metadata: { permissions },
+      });
+
       return NextResponse.json({ user: updated });
     }
 
@@ -87,6 +102,15 @@ export async function PATCH(
         .update({ updated_at: new Date().toISOString() })
         .eq('id', id);
 
+      await logAdminActivityServer({
+        adminId: check.auth.admin.id,
+        username: check.auth.admin.username,
+        actionType: 'security',
+        section: 'admins',
+        description: `قام بتجديد كلمة المرور العشوائية لحساب (@${target.username})`,
+        targetId: id,
+      });
+
       return NextResponse.json({
         success: true,
         username: target.username,
@@ -96,7 +120,7 @@ export async function PATCH(
 
     if (action === 'suspend') {
       await adminClient.auth.admin.updateUserById(id, {
-        ban_duration: '876000h', // ~100 years ban while suspended
+        ban_duration: '876000h',
       });
 
       const { data: updated, error } = await adminClient
@@ -110,6 +134,16 @@ export async function PATCH(
         .single();
 
       if (error) throw error;
+
+      await logAdminActivityServer({
+        adminId: check.auth.admin.id,
+        username: check.auth.admin.username,
+        actionType: 'toggle',
+        section: 'admins',
+        description: `قام بإيقاف حساب (@${target.username}) مؤقتاً`,
+        targetId: id,
+      });
+
       return NextResponse.json({ user: updated });
     }
 
@@ -131,6 +165,19 @@ export async function PATCH(
         .single();
 
       if (error) throw error;
+
+      await logAdminActivityServer({
+        adminId: check.auth.admin.id,
+        username: check.auth.admin.username,
+        actionType: 'toggle',
+        section: 'admins',
+        description:
+          action === 'restore'
+            ? `قام باستعادة حساب (@${target.username}) وإعادته للعمل`
+            : `قام بإعادة تفعيل حساب (@${target.username})`,
+        targetId: id,
+      });
+
       return NextResponse.json({ user: updated });
     }
 
@@ -155,6 +202,16 @@ export async function PATCH(
         .single();
 
       if (error) throw error;
+
+      await logAdminActivityServer({
+        adminId: check.auth.admin.id,
+        username: check.auth.admin.username,
+        actionType: 'delete',
+        section: 'admins',
+        description: `قام بنقل حساب (@${target.username}) للحذف النهائي بعد 14 يوماً`,
+        targetId: id,
+      });
+
       return NextResponse.json({ user: updated });
     }
 

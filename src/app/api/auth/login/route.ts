@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { getAdminClient } from '@/lib/supabase';
+import { logAdminActivityServer } from '@/lib/adminAuthServer';
 import { getFirstAllowedPath, type AdminUserRecord } from '@/lib/permissions';
 
 export async function POST(request: NextRequest) {
@@ -80,6 +81,14 @@ export async function POST(request: NextRequest) {
     }
 
     const redirectTo = getFirstAllowedPath(admin);
+
+    await logAdminActivityServer({
+      adminId: admin.id,
+      username: admin.username,
+      actionType: 'login',
+      section: 'auth',
+      description: 'قام بتسجيل الدخول إلى لوحة التحكم',
+    });
 
     const response = NextResponse.json({
       success: true,

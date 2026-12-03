@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { getNavigationLinks, saveNavigationLinks, getHeroSlides, saveHeroSlides, saveFooterLinks, getFooterLinks, getFooterSettings, getPartners, savePartners, savePartnersSettings, getPartnersSettings, saveFooterSettings, getSiteLogo, saveSiteLogo, getNewsTickerMessages, saveNewsTickerMessages, getTestimonials, saveTestimonials, getSiteSettings, saveSiteSettings, type NavLink as DbNavLink } from '@/lib/database';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import { revalidateSite } from '@/app/actions/revalidate';
 import DashboardRefreshButton from '@/components/DashboardRefreshButton';
 import {
@@ -400,6 +401,11 @@ export default function ContentManagement() {
       });
 
       await revalidateSite();
+      logAdminActivity({
+        actionType: 'update',
+        section: 'content',
+        description: 'قام بحفظ تعديلات محتوى المتجر وإعدادات الشحن',
+      });
       showToast('تم حفظ جميع التغييرات بنجاح', 'success');
     } catch (error) {
       console.error(error);

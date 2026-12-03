@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase';
 import {
   generateStrongPassword,
+  logAdminActivityServer,
   purgeExpiredDeletedAdmins,
   requireSuperAdmin,
 } from '@/lib/adminAuthServer';
@@ -62,7 +63,6 @@ export async function POST(request: NextRequest) {
 
     const adminClient = getAdminClient();
 
-    // Check username uniqueness
     const { data: existing } = await adminClient
       .from('admin_users')
       .select('id')
@@ -112,10 +112,19 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (insertError) {
-      // Rollback Auth user if admin_users insert failed
       await adminClient.auth.admin.deleteUser(createdAuth.user.id);
       return NextResponse.json({ error: 'فشل حفظ بيانات المشرف' }, { status: 500 });
     }
+
+    await logAdminActivityServer({
+      adminId: check.auth.admin.id,
+      username: check.auth.admin.username,
+      actionType: 'create',
+      section: 'admins',
+      description: `قام بإنشاء حساب مشرف جديد (@${rawUsername})`,
+      targetId: createdAuth.user.id,
+      metadata: { permissions },
+    });
 
     return NextResponse.json(
       {

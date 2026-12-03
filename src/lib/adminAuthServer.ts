@@ -117,3 +117,28 @@ export async function purgeExpiredDeletedAdmins() {
     console.error('Failed to purge expired deleted admins:', err);
   }
 }
+
+export async function logAdminActivityServer(params: {
+  adminId: string;
+  username: string;
+  actionType: 'create' | 'update' | 'delete' | 'toggle' | 'login' | 'logout' | 'shipping' | 'security';
+  section: string;
+  description: string;
+  targetId?: string | number | null;
+  metadata?: Record<string, any>;
+}) {
+  try {
+    const adminClient = getAdminClient();
+    await adminClient.from('admin_activity_logs').insert({
+      admin_id: params.adminId,
+      username: params.username,
+      action_type: params.actionType,
+      section: params.section,
+      description: params.description,
+      target_id: params.targetId != null ? String(params.targetId) : null,
+      metadata: params.metadata || {},
+    });
+  } catch (err) {
+    console.error('Failed to write admin activity log:', err);
+  }
+}

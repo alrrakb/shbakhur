@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { getAllSeoSettings, saveSeoData, type SeoData } from '@/lib/seo';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import DashboardRefreshButton from '@/components/DashboardRefreshButton';
 import { 
   revalidateSitemap, 
@@ -110,6 +111,11 @@ export default function SeoPage() {
       const result = await updateGoogleVerificationCode(googleVerificationCode);
       if (result.success) {
         setGoogleVerificationCode(result.cleanCode);
+        logAdminActivity({
+          actionType: 'update',
+          section: 'seo',
+          description: 'قام بتحديث كود توثيق Google Search Console',
+        });
         showToast('تم حفظ وتفعيل كود توثيق Google Search Console بنجاح', 'success');
       } else {
         showToast(result.error || 'فشل حفظ كود التوثيق', 'error');
@@ -191,6 +197,11 @@ export default function SeoPage() {
       }
       
       if (successCount === seoSettings.length) {
+        logAdminActivity({
+          actionType: 'update',
+          section: 'seo',
+          description: `قام بحفظ إعدادات محركات البحث (SEO) لعدد ${successCount} صفحة`,
+        });
         showToast('تم حفظ جميع إعدادات SEO بنجاح', 'success');
       } else {
         showToast(`تم حفظ ${successCount} من ${seoSettings.length}`, 'warning');

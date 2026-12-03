@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@supabase/supabase-js';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import DashboardRefreshButton from '@/components/DashboardRefreshButton';
 import { Users, Package, Wallet } from 'lucide-react';
 
@@ -139,6 +140,12 @@ export default function CustomersPage() {
       if (editCustomer) {
         const { error } = await supabase.from('customers').update(payload).eq('id', editCustomer.id);
         if (error) throw error;
+        logAdminActivity({
+          actionType: 'update',
+          section: 'customers',
+          description: `قام بتحديث بيانات العميل: ${payload.name} (${payload.phone})`,
+          targetId: editCustomer.id,
+        });
         showToast('تم تحديث بيانات العميل', 'success');
       } else {
         const { error } = await supabase.from('customers').insert(payload);
@@ -148,6 +155,11 @@ export default function CustomersPage() {
           }
           throw error;
         }
+        logAdminActivity({
+          actionType: 'create',
+          section: 'customers',
+          description: `قام بإضافة عميل جديد: ${payload.name} (${payload.phone})`,
+        });
         showToast('تم إضافة العميل بنجاح', 'success');
       }
       setShowForm(false);
@@ -164,6 +176,12 @@ export default function CustomersPage() {
     const { error } = await supabase.from('customers').delete().eq('id', deleteModal.id);
     if (!error) {
       setCustomers(prev => prev.filter(c => c.id !== deleteModal.id));
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'customers',
+        description: `قام بحذف العميل: ${deleteModal.name}`,
+        targetId: deleteModal.id,
+      });
       showToast('تم حذف العميل', 'success');
     } else {
       showToast('فشل حذف العميل — قد تكون هناك طلبات مرتبطة به', 'error');
@@ -176,6 +194,11 @@ export default function CustomersPage() {
     try {
       const { error } = await supabase.from('customers').delete().in('id', selectedIds);
       if (error) throw error;
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'customers',
+        description: `قام بحذف ${selectedIds.length} عملاء دفعة واحدة`,
+      });
       showToast('تم حذف العملاء بنجاح', 'success');
       setSelectedIds([]);
       fetchCustomers();

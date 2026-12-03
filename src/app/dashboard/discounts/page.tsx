@@ -6,6 +6,7 @@ import { Plus, Search, Trash2, Edit3, Tag, Percent, AlertTriangle } from 'lucide
 import { createClient } from '@supabase/supabase-js';
 import { useToast } from '@/context/ToastContext';
 import DashboardRefreshButton from '@/components/DashboardRefreshButton';
+import { logAdminActivity } from '@/lib/activityLogger';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -62,19 +63,49 @@ export default function DiscountsPage() {
 
     if (editId) {
       const { error } = await supabase.from('discounts').update(payload).eq('id', editId);
-      if (!error) { showToast('تم تحديث الخصم', 'success'); fetchDiscounts(); closeForm(); }
+      if (!error) {
+        logAdminActivity({
+          actionType: 'update',
+          section: 'discounts',
+          description: `قام بتعديل كوبون الخصم: ${payload.code} (${payload.value}${payload.type === 'percentage' ? '%' : ' ر.س'})`,
+          targetId: editId,
+        });
+        showToast('تم تحديث الخصم', 'success');
+        fetchDiscounts();
+        closeForm();
+      }
       else showToast('فشل التحديث', 'error');
     } else {
       const { error } = await supabase.from('discounts').insert(payload);
-      if (!error) { showToast('تم إضافة الخصم', 'success'); fetchDiscounts(); closeForm(); }
+      if (!error) {
+        logAdminActivity({
+          actionType: 'create',
+          section: 'discounts',
+          description: `قام بإضافة كوبون خصم جديد: ${payload.code} (${payload.value}${payload.type === 'percentage' ? '%' : ' ر.س'})`,
+        });
+        showToast('تم إضافة الخصم', 'success');
+        fetchDiscounts();
+        closeForm();
+      }
       else showToast(error.message.includes('unique') ? 'الكود مستخدم مسبقاً' : 'فشل الإضافة', 'error');
     }
     setSaving(false);
   }
 
   async function toggleActive(d: Discount) {
-    const { error } = await supabase.from('discounts').update({ is_active: !d.is_active }).eq('id', d.id);
-    if (!error) setDiscounts(prev => prev.map(x => x.id === d.id ? { ...x, is_active: !x.is_active } : x));
+    const newActive = !d.is_active;
+    const { error } = await supabase.from('discounts').update({ is_active: newActive }).eq('id', d.id);
+    if (!error) {
+      setDiscounts(prev => prev.map(x => x.id === d.id ? { ...x, is_active: newActive } : x));
+      logAdminActivity({
+        actionType: 'toggle',
+        section: 'discounts',
+        description: newActive
+          ? `قام بتفعيل كوبون الخصم: ${d.code}`
+          : `قام بتعطيل كوبون الخصم: ${d.code}`,
+        targetId: d.id,
+      });
+    }
   }
 
   async function handleDelete(id: string) {
@@ -84,16 +115,32 @@ export default function DiscountsPage() {
   async function confirmDelete() {
     const id = deleteConfirm.id;
     if (!id) return;
+    const targetDiscount = discounts.find(d => d.id === id);
     const { error } = await supabase.from('discounts').delete().eq('id', id);
-    if (!error) { setDiscounts(prev => prev.filter(d => d.id !== id)); showToast('تم حذف الخصم', 'success'); }
+    if (!error) {
+      setDiscounts(prev => prev.filter(d => d.id !== id));
+      showToast('تم حذف الخصم', 'success');
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'discounts',
+        description: `قام بحذف كوبون الخصم: ${targetDiscount?.code || id}`,
+        targetId: id,
+      });
+    }
     else showToast('فشل الحذف', 'error');
     setDeleteConfirm({ open: false, id: '' });
   }
 
   async function handleBulkDelete() {
     if (!confirm(`هل أنت متأكد من حذف ${selectedIds.length} كود/كودات خصم؟`)) return;
+    const deletedCodes = discounts.filter(d => selectedIds.includes(d.id)).map(d => d.code).join('، ');
     const { error } = await supabase.from('discounts').delete().in('id', selectedIds);
     if (!error) {
+      logAdminActivity({
+        actionType: 'delete',
+        section: 'discounts',
+        description: `قام بحذف ${selectedIds.length} كوبونات خصم (${deletedCodes})`,
+      });
       setDiscounts(prev => prev.filter(d => !selectedIds.includes(d.id)));
       showToast('تم حذف الخصومات المحددة', 'success');
       setSelectedIds([]);

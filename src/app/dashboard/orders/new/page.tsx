@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Plus, Minus, Search, User, Package, Tag, CheckCircle2 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 import { getShippingFee } from '@/lib/database';
 
 const supabase = createClient(
@@ -112,6 +113,12 @@ export default function NewOrderPage() {
         unit_price: i.unit_price, total_price: i.total_price,
       })));
 
+      logAdminActivity({
+        actionType: 'create',
+        section: 'orders',
+        description: `قام بإنشاء طلب جديد رقم: ${order.order_number}`,
+        targetId: order.id,
+      });
       showToast(`تم إنشاء الطلب ${order.order_number}`, 'success');
       router.push('/dashboard/orders');
     } catch (err: any) {

@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { Plus, Minus, Search, ExternalLink, Save, ArrowRight } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
 import { useToast } from '@/context/ToastContext';
+import { logAdminActivity } from '@/lib/activityLogger';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -188,6 +189,12 @@ export default function EditOrderPage() {
       })));
       if (insError) throw insError;
 
+      logAdminActivity({
+        actionType: 'update',
+        section: 'orders',
+        description: `قام بتعديل تفاصيل الطلب رقم: ${orderId}`,
+        targetId: orderId,
+      });
       showToast('تم تحديث بيانات الطلب بنجاح', 'success');
       router.push('/dashboard/orders');
     } catch (err: any) {

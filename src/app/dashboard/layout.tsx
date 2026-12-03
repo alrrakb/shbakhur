@@ -8,6 +8,7 @@ import { CartProvider } from '@/context/CartContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { supabase } from '@/lib/supabase';
 import { signOut } from '@/lib/auth';
+import { logAdminActivity } from '@/lib/activityLogger';
 import {
   LayoutDashboard,
   FileText,
@@ -265,6 +266,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Logout Button */}
         <button
           onClick={async () => {
+            logAdminActivity({
+              actionType: 'logout',
+              section: 'auth',
+              description: 'قام بتسجيل الخروج من لوحة التحكم',
+            });
             await signOut();
             router.push('/login');
             router.refresh();
