@@ -69,6 +69,22 @@ export default function CartPage() {
     .filter((p) => !items.some((i) => String(i.id) === String(p.id)))
     .slice(0, 4);
 
+  // Automatically revoke applied coupon if cart subtotal drops below min_order_amount
+  useEffect(() => {
+    if (
+      appliedDiscount?.min_order_amount &&
+      appliedDiscount.min_order_amount > 0 &&
+      totalPrice < appliedDiscount.min_order_amount
+    ) {
+      const minAmt = appliedDiscount.min_order_amount;
+      const code = appliedDiscount.code;
+      const msg = `تم إلغاء الكوبون (${code}) لأن مجموع الطلب (${totalPrice.toLocaleString('ar-SA')} ر.س) أصبح أقل من الحد الأدنى المطلوب (${minAmt.toLocaleString('ar-SA')} ر.س)`;
+      setAppliedDiscount(null);
+      setCouponError(msg);
+      showToast(msg, 'error');
+    }
+  }, [totalPrice, appliedDiscount, setAppliedDiscount, showToast]);
+
   // ── Coupon Logic ─────────────────────────────────────────────────────────────
   const handleApplyCoupon = async () => {
     if (!couponText.trim()) return;
@@ -87,8 +103,10 @@ export default function CartPage() {
       const data = await res.json();
 
       if (!res.ok || !data.valid || !data.discount) {
-        setCouponError(data.error || 'كود الخصم غير صحيح أو منتهي الصلاحية');
+        const msg = data.error || 'كود الخصم غير صحيح أو منتهي الصلاحية';
+        setCouponError(msg);
         setAppliedDiscount(null);
+        showToast(msg, 'error');
       } else {
         setAppliedDiscount({
           id: data.discount.id,

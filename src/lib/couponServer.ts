@@ -144,9 +144,10 @@ export async function validateCouponServer(params: {
   const minOrderAmount = discount.min_order_amount ? Number(discount.min_order_amount) : null;
   if (minOrderAmount && minOrderAmount > 0 && typeof params.subtotal === 'number') {
     if (params.subtotal < minOrderAmount) {
+      const remaining = Math.max(0, minOrderAmount - params.subtotal);
       return {
         valid: false,
-        error: `الحد الأدنى للطلب لتطبيق هذا الكوبون هو ${minOrderAmount.toLocaleString('ar-SA')} ر.س`,
+        error: `لا يمكن تطبيق هذا الكوبون لأن الحد الأدنى للطلب هو ${minOrderAmount.toLocaleString('ar-SA')} ر.س (مجموع طلبك الحالي ${params.subtotal.toLocaleString('ar-SA')} ر.س — ينقصك ${remaining.toLocaleString('ar-SA')} ر.س)`,
       };
     }
   }
