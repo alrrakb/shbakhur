@@ -24,6 +24,7 @@ interface PendingCheckout {
   };
   orderItems: { product_id: string | number; product_name: string; quantity: number; price: number; image?: string }[];
   discountValue: number;
+  appliedDiscount?: { id: string; code: string; type: 'percentage' | 'fixed'; value: number } | null;
   shippingCost?: number;
   totalAfterDiscount: number;
   is_test?: boolean;
@@ -235,6 +236,24 @@ export default function BankTransferPage({ params }: { params: Promise<{ orderId
 
         finalOrderId = result.order_id;
         finalOrderNumber = result.order_number || '';
+
+        if (pendingCheckout.appliedDiscount) {
+          await fetch('/api/coupons/record-usage', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              orderId: finalOrderId,
+              discountId: pendingCheckout.appliedDiscount.id,
+              discountCode: pendingCheckout.appliedDiscount.code,
+              discountType: pendingCheckout.appliedDiscount.type,
+              discountValue: pendingCheckout.appliedDiscount.value,
+              phone: fd.phone,
+              city: fd.city,
+              area: fd.area,
+              street: [fd.street, fd.address].filter(Boolean).join(' - '),
+            }),
+          }).catch((err) => console.error('Record bank transfer coupon usage failed:', err));
+        }
       }
 
       // Update transfer details on order

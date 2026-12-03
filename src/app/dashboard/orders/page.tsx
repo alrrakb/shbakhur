@@ -91,7 +91,17 @@ export default function OrdersPage() {
   const [readOrderIds, setReadOrderIds] = useState<Set<string>>(new Set());
   const [unreadThreshold, setUnreadThreshold] = useState<string>('');
   const [copiedTracking, setCopiedTracking] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const { showToast } = useToast();
+
+  useEffect(() => {
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.admin?.is_super_admin) setIsSuperAdmin(true);
+      })
+      .catch(() => {});
+  }, []);
 
   // Manual Shipping Modal State
   const [manualModal, setManualModal] = useState<{ open: boolean; orderId: string; tracking: string; carrier: string }>({
@@ -481,12 +491,17 @@ export default function OrdersPage() {
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     setUpdatingStatus(true);
     try {
-      const { error } = await supabase
-        .from('orders')
-        .update({ status: newStatus })
-        .eq('id', orderId);
+      const res = await fetch(`/api/admin/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
 
-      if (error) throw error;
+      if (!res.ok) {
+        showToast(data.error || 'غير مسموح بتحديث الحالة', 'error');
+        return;
+      }
 
       setOrders(prev =>
         prev.map(o => (o.id === orderId ? { ...o, status: newStatus } : o))
@@ -494,13 +509,6 @@ export default function OrdersPage() {
       if (selectedOrder) {
         setSelectedOrder(prev => (prev ? { ...prev, status: newStatus } : null));
       }
-      const targetOrder = orders.find(o => o.id === orderId);
-      logAdminActivity({
-        actionType: 'update',
-        section: 'orders',
-        description: `قام بتغيير حالة الطلب (${targetOrder?.order_number || orderId}) إلى: ${newStatus}`,
-        targetId: orderId,
-      });
       showToast('تم تحديث حالة الطلب بنجاح', 'success');
     } catch (error) {
       console.error('Error updating order:', error);
@@ -1158,17 +1166,37 @@ export default function OrdersPage() {
                 <div>
                   <h3 className="text-gray-400 text-xs font-semibold mb-2">تحديث حالة الطلب</h3>
                   <div className="flex flex-wrap gap-2">
-                    {Object.entries(STATUS_LABELS).map(([k, v]) => (
-                      <button key={k} disabled={updatingStatus || selectedOrder.status === k}
-                        onClick={() => handleStatusChange(selectedOrder.id, k)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${selectedOrder.status === k
-                          ? `${v.bg} ${v.color} border-current ring-2 ring-current/20`
-                          : 'border-white/10 text-gray-400 hover:border-luxury-gold/40 hover:text-white'
-                          } disabled:opacity-50`}>
-                        {v.label}
-                      </button>
-                    ))}
+                    {Object.entries(STATUS_LABELS).map(([k, v]) => {
+                      const isLockedForNonSuper =
+                        selectedOrder.status === 'delivered' &&
+                        !isSuperAdmin &&
+                        k !== 'cancelled' &&
+                        k !== 'delivered';
+
+                      return (
+                        <button
+                          key={k}
+                          disabled={updatingStatus || selectedOrder.status === k || isLockedForNonSuper}
+                          onClick={() => handleStatusChange(selectedOrder.id, k)}
+                          title={isLockedForNonSuper ? 'متاح للأدمن الرئيسي فقط بعد التوصيل' : v.label}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                            selectedOrder.status === k
+                              ? `${v.bg} ${v.color} border-current ring-2 ring-current/20`
+                              : isLockedForNonSuper
+                              ? 'border-white/5 text-gray-600 bg-white/[0.02] cursor-not-allowed'
+                              : 'border-white/10 text-gray-400 hover:border-luxury-gold/40 hover:text-white cursor-pointer'
+                          } disabled:opacity-40`}
+                        >
+                          {v.label}
+                        </button>
+                      );
+                    })}
                   </div>
+                  {selectedOrder.status === 'delivered' && !isSuperAdmin && (
+                    <p className="text-[11px] text-amber-400/90 mt-2">
+                      تنبيه: هذا الطلب تم توصيله بالفعل؛ يُسمح فقط بتحديثه إلى «ملغي» في حال الاسترجاع، ولا يمكن إرجاعه لحالة سابقة إلا عن طريق الأدمن الرئيسي فقط.
+                    </p>
+                  )}
                 </div>
 
                 {/* ── 5. Items List ───────────────────────────────────────── */}

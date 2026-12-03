@@ -72,25 +72,29 @@ export default function CartPage() {
   // ── Coupon Logic ─────────────────────────────────────────────────────────────
   const handleApplyCoupon = async () => {
     if (!couponText.trim()) return;
+    if (appliedDiscount) {
+      setCouponError('يُسمح بتطبيق كوبون واحد فقط لكل فاتورة. قم بإلغاء الكوبون الحالي أولاً لتطبيق كوبون آخر.');
+      return;
+    }
     setCheckingCoupon(true);
     setCouponError('');
     try {
-      const { data, error } = await supabase
-        .from('discounts')
-        .select('*')
-        .eq('code', couponText.trim().toUpperCase())
-        .eq('is_active', true)
-        .maybeSingle();
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: couponText.trim().toUpperCase() }),
+      });
+      const data = await res.json();
 
-      if (error || !data) {
-        setCouponError('كود الخصم غير صحيح أو منتهي الصلاحية');
+      if (!res.ok || !data.valid || !data.discount) {
+        setCouponError(data.error || 'كود الخصم غير صحيح أو منتهي الصلاحية');
         setAppliedDiscount(null);
       } else {
         setAppliedDiscount({
-          id: data.id,
-          code: data.code,
-          type: data.type,
-          value: data.value,
+          id: data.discount.id,
+          code: data.discount.code,
+          type: data.discount.type,
+          value: data.discount.value,
         });
         showToast('تم تفعيل كود الخصم بنجاح!', 'success');
       }
@@ -600,14 +604,19 @@ export default function CartPage() {
                               </p>
                             )}
                             {appliedDiscount && (
-                              <div className="flex justify-between items-center mt-2.5 bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-2.5">
-                                <span className="text-xs text-emerald-400 font-medium">تم تطبيق خصم بقيمة {discountValue.toFixed(0)} ر.س ({appliedDiscount.code})</span>
-                                <button
-                                  onClick={() => { setAppliedDiscount(null); setCouponText(''); }}
-                                  className="text-xs text-red-400 hover:text-red-300 underline"
-                                >
-                                  إلغاء
-                                </button>
+                              <div className="mt-2.5 bg-emerald-950/30 border border-emerald-500/30 rounded-xl p-2.5 space-y-1">
+                                <div className="flex justify-between items-center">
+                                  <span className="text-xs text-emerald-400 font-medium">تم تطبيق خصم بقيمة {discountValue.toFixed(0)} ر.س ({appliedDiscount.code})</span>
+                                  <button
+                                    onClick={() => { setAppliedDiscount(null); setCouponText(''); setCouponError(''); }}
+                                    className="text-xs text-red-400 hover:text-red-300 underline cursor-pointer"
+                                  >
+                                    إلغاء الكوبون
+                                  </button>
+                                </div>
+                                <p className="text-[10px] text-gray-400">
+                                  يُسمح بكوبون واحد فقط لكل طلب — يمكنك إلغاؤه لتطبيق كوبون آخر.
+                                </p>
                               </div>
                             )}
                           </motion.div>

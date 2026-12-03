@@ -20,10 +20,41 @@ interface Discount {
   value: number;
   description: string | null;
   is_active: boolean;
+  is_open_ended?: boolean;
+  start_date?: string | null;
+  end_date?: string | null;
+  usage_limit_type?: 'unlimited' | 'total' | 'per_user';
+  usage_limit?: number | null;
+  delivered_uses_count?: number;
   created_at: string;
 }
 
-const emptyForm = { code: '', type: 'percentage' as 'percentage' | 'fixed', value: '', description: '', is_active: true };
+const emptyForm = {
+  code: '',
+  type: 'percentage' as 'percentage' | 'fixed',
+  value: '',
+  description: '',
+  is_active: true,
+  is_open_ended: true,
+  start_date: '',
+  end_date: '',
+  usage_limit_type: 'unlimited' as 'unlimited' | 'total' | 'per_user',
+  usage_limit: '1',
+};
+
+function toDatetimeLocal(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function isCouponExpired(d: Discount): boolean {
+  if (d.is_open_ended !== false) return false;
+  if (!d.end_date) return false;
+  return new Date(d.end_date).getTime() <= Date.now();
+}
 
 export default function DiscountsPage() {
   const [discounts, setDiscounts] = useState<Discount[]>([]);
@@ -43,14 +74,46 @@ export default function DiscountsPage() {
 
   async function fetchDiscounts() {
     setLoading(true);
-    const { data, error } = await supabase.from('discounts').select('*').order('created_at', { ascending: false });
-    if (!error) setDiscounts(data || []);
+    try {
+      const res = await fetch('/api/admin/discounts', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok && data.discounts) {
+        setDiscounts(data.discounts);
+      }
+    } catch (e) {
+      console.error('Error fetching discounts:', e);
+    }
     setLoading(false);
   }
 
   async function handleSave() {
     if (!form.code.trim()) { showToast('كود الخصم مطلوب', 'error'); return; }
     if (!form.value || isNaN(Number(form.value))) { showToast('القيمة مطلوبة', 'error'); return; }
+
+    if (!form.is_open_ended) {
+      if (!form.start_date || !form.end_date) {
+        showToast('يرجى تحديد تاريخ البداية وتاريخ النهاية أو اختيار مدة مفتوحة', 'error');
+        return;
+      }
+      const startMs = new Date(form.start_date).getTime();
+      const endMs = new Date(form.end_date).getTime();
+      if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) {
+        showToast('يجب أن يكون تاريخ انتهاء الصلاحية بعد تاريخ البداية', 'error');
+        return;
+      }
+      if (form.is_active && endMs <= Date.now()) {
+        showToast('لا يمكن تفعيل الكوبون بتاريخ انتهاء في الماضي؛ يرجى اختيار تاريخ مستقبلي', 'error');
+        return;
+      }
+    }
+
+    if (form.usage_limit_type !== 'unlimited') {
+      const limitNum = Number(form.usage_limit);
+      if (!limitNum || limitNum < 1 || !Number.isInteger(limitNum)) {
+        showToast('يرجى تحديد عدد مرات استخدام صحيح (1 فأكثر)', 'error');
+        return;
+      }
+    }
 
     setSaving(true);
     const payload = {
@@ -59,6 +122,11 @@ export default function DiscountsPage() {
       value: Number(form.value),
       description: form.description || null,
       is_active: form.is_active,
+      is_open_ended: form.is_open_ended,
+      start_date: form.is_open_ended ? null : new Date(form.start_date).toISOString(),
+      end_date: form.is_open_ended ? null : new Date(form.end_date).toISOString(),
+      usage_limit_type: form.usage_limit_type,
+      usage_limit: form.usage_limit_type === 'unlimited' ? null : Number(form.usage_limit),
     };
 
     if (editId) {
@@ -94,6 +162,14 @@ export default function DiscountsPage() {
 
   async function toggleActive(d: Discount) {
     const newActive = !d.is_active;
+    if (newActive && isCouponExpired(d)) {
+      showToast(
+        'لا يمكن إعادة تفعيل كوبون منتهي الصلاحية بتاريخ قديم. يرجى تعديل تاريخ الصلاحية لموعد مستقبلي أو اختيار مدة مفتوحة أولاً.',
+        'error'
+      );
+      openEdit(d);
+      return;
+    }
     const { error } = await supabase.from('discounts').update({ is_active: newActive }).eq('id', d.id);
     if (!error) {
       setDiscounts(prev => prev.map(x => x.id === d.id ? { ...x, is_active: newActive } : x));
@@ -151,7 +227,18 @@ export default function DiscountsPage() {
 
   function openEdit(d: Discount) {
     setEditId(d.id);
-    setForm({ code: d.code || '', type: d.type, value: String(d.value), description: d.description || '', is_active: d.is_active });
+    setForm({
+      code: d.code || '',
+      type: d.type,
+      value: String(d.value),
+      description: d.description || '',
+      is_active: d.is_active,
+      is_open_ended: d.is_open_ended !== false,
+      start_date: toDatetimeLocal(d.start_date),
+      end_date: toDatetimeLocal(d.end_date),
+      usage_limit_type: d.usage_limit_type || 'unlimited',
+      usage_limit: d.usage_limit ? String(d.usage_limit) : '1',
+    });
     setShowForm(true);
   }
 
@@ -251,6 +338,94 @@ export default function DiscountsPage() {
                   className="w-full px-4 py-2 bg-luxury-black border border-luxury-gold/20 rounded-sm text-white focus:border-luxury-gold focus:outline-none" />
               </div>
             </div>
+
+            {/* Validity Period (Mandatory: Open-ended OR Start -> End) */}
+            <div className="bg-luxury-black/50 border border-luxury-gold/15 rounded-sm p-4 space-y-3">
+              <label className="block text-white text-sm font-bold">صلاحية الكوبون *</label>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="validity_mode"
+                    checked={form.is_open_ended}
+                    onChange={() => setForm(f => ({ ...f, is_open_ended: true }))}
+                    className="accent-luxury-gold"
+                  />
+                  <span>مدة مفتوحة (بدون تاريخ انتهاء)</span>
+                </label>
+                <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="validity_mode"
+                    checked={!form.is_open_ended}
+                    onChange={() => setForm(f => ({ ...f, is_open_ended: false }))}
+                    className="accent-luxury-gold"
+                  />
+                  <span>تحديد تاريخ (من - إلى)</span>
+                </label>
+              </div>
+
+              {!form.is_open_ended && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                  <div>
+                    <label className="block text-gray-400 text-xs mb-1">تاريخ ووقت البداية *</label>
+                    <input
+                      type="datetime-local"
+                      value={form.start_date}
+                      onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))}
+                      dir="ltr"
+                      className="w-full px-3 py-2 bg-luxury-dark border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-gray-400 text-xs mb-1">تاريخ ووقت الانتهاء *</label>
+                    <input
+                      type="datetime-local"
+                      value={form.end_date}
+                      onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))}
+                      dir="ltr"
+                      className="w-full px-3 py-2 bg-luxury-dark border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Usage Limits */}
+            <div className="bg-luxury-black/50 border border-luxury-gold/15 rounded-sm p-4 space-y-3">
+              <label className="block text-white text-sm font-bold">حدود الاستخدام</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-gray-400 text-xs mb-1">نوع الحد</label>
+                  <select
+                    value={form.usage_limit_type}
+                    onChange={e => setForm(f => ({ ...f, usage_limit_type: e.target.value as any }))}
+                    className="w-full px-3 py-2 bg-luxury-dark border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none"
+                  >
+                    <option value="unlimited">غير محدود</option>
+                    <option value="total">حد كلي (إجمالي الاستخدامات للجميع)</option>
+                    <option value="per_user">لكل عميل (يُفحص بالهاتف، العنوان الكامل، IP والكوكيز)</option>
+                  </select>
+                </div>
+
+                {form.usage_limit_type !== 'unlimited' && (
+                  <div>
+                    <label className="block text-gray-400 text-xs mb-1">
+                      {form.usage_limit_type === 'per_user' ? 'عدد المرات المسموحة لكل عميل *' : 'الحد الأقصى الإجمالي للاستخدامات *'}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={form.usage_limit}
+                      onChange={e => setForm(f => ({ ...f, usage_limit: e.target.value }))}
+                      placeholder="1"
+                      className="w-full px-3 py-2 bg-luxury-dark border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
             <div className="flex items-center gap-3">
               <button onClick={() => setForm(f => ({ ...f, is_active: !f.is_active }))}
                 className={`relative w-12 h-6 rounded-full transition-colors ${form.is_active ? 'bg-luxury-gold' : 'bg-gray-600'}`}>
@@ -346,8 +521,20 @@ export default function DiscountsPage() {
                       <div className="text-white font-bold">{d.value}{d.type === 'percentage' ? '%' : ' ر.س'}</div>
                     </div>
                     <div>
-                      <div className="text-gray-500 text-xs mb-0.5">النوع</div>
-                      <div className="text-gray-300">{d.type === 'percentage' ? 'نسبة مئوية' : 'مبلغ ثابت'}</div>
+                      <div className="text-gray-500 text-xs mb-0.5">الاستخدامات المكتملة</div>
+                      <div className="text-luxury-gold font-mono font-bold">{d.delivered_uses_count ?? 0} طلب</div>
+                    </div>
+                    <div>
+                      <div className="text-gray-500 text-xs mb-0.5">الصلاحية</div>
+                      <div className="text-gray-300 text-xs">
+                        {d.is_open_ended !== false ? 'مدة مفتوحة' : (isCouponExpired(d) ? 'منتهي الصلاحية' : `حتى ${new Date(d.end_date!).toLocaleDateString('ar-SA')}`)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-gray-500 text-xs mb-0.5">حد الاستخدام</div>
+                      <div className="text-gray-300 text-xs">
+                        {d.usage_limit_type === 'total' ? `كلي: ${d.usage_limit}` : d.usage_limit_type === 'per_user' ? `لكل عميل: ${d.usage_limit}` : 'غير محدود'}
+                      </div>
                     </div>
                   </div>
                   
@@ -383,7 +570,7 @@ export default function DiscountsPage() {
                         onChange={e => setSelectedIds(e.target.checked ? filtered.map(d => d.id) : [])}
                         className="accent-luxury-gold w-4 h-4 cursor-pointer" />
                     </th>
-                    {['الكود', 'النوع', 'القيمة', 'الوصف', 'الحالة', 'إجراءات'].map(h => (
+                    {['الكود', 'النوع', 'القيمة', 'الصلاحية', 'حد الاستخدام', 'الاستخدامات المكتملة', 'الحالة', 'إجراءات'].map(h => (
                       <th key={h} className="text-right text-gray-400 font-medium p-4">{h}</th>
                     ))}
                   </tr>
@@ -405,7 +592,30 @@ export default function DiscountsPage() {
                     <td className="p-4 font-mono text-luxury-gold font-bold">{d.code || '—'}</td>
                     <td className="p-4 text-gray-300">{d.type === 'percentage' ? 'نسبة مئوية' : 'مبلغ ثابت'}</td>
                     <td className="p-4 text-white font-bold">{d.value}{d.type === 'percentage' ? '%' : ' ر.س'}</td>
-                    <td className="p-4 text-gray-400 max-w-xs truncate">{d.description || '—'}</td>
+                    <td className="p-4 text-xs text-gray-300">
+                      {d.is_open_ended !== false ? (
+                        <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">مدة مفتوحة</span>
+                      ) : isCouponExpired(d) ? (
+                        <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/30">منتهي</span>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <div className="text-gray-400">من: {d.start_date ? new Date(d.start_date).toLocaleDateString('ar-SA') : '—'}</div>
+                          <div className="text-luxury-gold">إلى: {d.end_date ? new Date(d.end_date).toLocaleDateString('ar-SA') : '—'}</div>
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-4 text-xs text-gray-300">
+                      {d.usage_limit_type === 'total'
+                        ? `كلي (${d.usage_limit})`
+                        : d.usage_limit_type === 'per_user'
+                        ? `لكل عميل (${d.usage_limit})`
+                        : 'غير محدود'}
+                    </td>
+                    <td className="p-4">
+                      <span className="px-2.5 py-1 rounded-full bg-luxury-gold/10 text-luxury-gold border border-luxury-gold/25 font-mono text-xs font-bold">
+                        {d.delivered_uses_count ?? 0}
+                      </span>
+                    </td>
                     <td className="p-4">
                       <button onClick={() => toggleActive(d)}
                         className={`px-2 py-1 rounded-sm text-xs border transition-all whitespace-nowrap ${

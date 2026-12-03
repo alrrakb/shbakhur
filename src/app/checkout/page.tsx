@@ -67,10 +67,11 @@ const FAKE_PROFILES: FormData[] = [
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, totalPrice, clearCart, appliedDiscount, giftOptions } = useCart();
+  const { items, totalPrice, clearCart, appliedDiscount, setAppliedDiscount, giftOptions } = useCart();
   const { showToast } = useToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bank_transfer'>('bank_transfer');
   const [shippingSettings, setShippingSettings] = useState<ShippingSettings>(DEFAULT_SHIPPING_SETTINGS);
 
@@ -192,12 +193,46 @@ export default function CheckoutPage() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const verifyAppliedCoupon = async (): Promise<boolean> => {
+    if (!appliedDiscount) return true;
+    const fullStreetDetails = [formData.street, formData.address].filter(Boolean).join(' - ');
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: appliedDiscount.code,
+          phone: formData.phone,
+          city: formData.city,
+          area: formData.area,
+          street: fullStreetDetails,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.valid) {
+        const errMsg = data.error || 'هذا الكوبون غير صالح لهذه الطلبية';
+        setCouponError(errMsg);
+        setIsModalOpen(false);
+        showToast(errMsg, 'error');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return false;
+      }
+      setCouponError('');
+      return true;
+    } catch {
+      return true;
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateAll()) {
-      setIsModalOpen(true);
-    } else {
+    if (!validateAll()) {
       showToast('يرجى مراجعة الحقول وتصحيح الأخطاء المشار إليها بالأحمر', 'error');
+      return;
+    }
+    const ok = await verifyAppliedCoupon();
+    if (ok) {
+      setIsModalOpen(true);
     }
   };
 
@@ -234,6 +269,12 @@ export default function CheckoutPage() {
 
       const fullStreetDetails = [formData.street, formData.address].filter(Boolean).join(' - ');
 
+      const couponOk = await verifyAppliedCoupon();
+      if (!couponOk) {
+        setIsLoading(false);
+        return;
+      }
+
       let orderNotes = formData.notes || '';
       if (giftOptions.isGift) {
         const giftExtra = `[طلب إهداء فاخر: المهدى إليه: ${giftOptions.recipientName || 'غير محدد'} | الرسالة: ${giftOptions.giftMessage || 'بدون رسالة'}]`;
@@ -257,6 +298,23 @@ export default function CheckoutPage() {
         });
 
         if (result.success && result.order_id) {
+          if (appliedDiscount) {
+            await fetch('/api/coupons/record-usage', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: result.order_id,
+                discountId: appliedDiscount.id,
+                discountCode: appliedDiscount.code,
+                discountType: appliedDiscount.type,
+                discountValue: appliedDiscount.value,
+                phone: formData.phone,
+                city: formData.city,
+                area: formData.area,
+                street: fullStreetDetails,
+              }),
+            }).catch((err) => console.error('Record coupon usage failed:', err));
+          }
           const notifyPayload = {
             order_number: result.order_number,
             customer_name: formData.name,
@@ -303,6 +361,7 @@ export default function CheckoutPage() {
           },
           orderItems,
           discountValue,
+          appliedDiscount: appliedDiscount || null,
           shippingCost: effectiveShippingCost,
           totalAfterDiscount,
           is_test: isTest,
@@ -403,6 +462,30 @@ export default function CheckoutPage() {
                 </div>
               </div>
             </div>
+
+            {/* Coupon Validation Alert */}
+            {couponError && (
+              <div className="max-w-7xl mx-auto mb-6 bg-red-950/60 border border-red-500/50 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+                <div className="flex items-start gap-3">
+                  <span className="text-red-400 text-xl shrink-0">⚠️</span>
+                  <div>
+                    <h3 className="text-red-300 font-bold text-sm sm:text-base">تنبيه بخصوص كوبون الخصم ({appliedDiscount?.code})</h3>
+                    <p className="text-red-200/90 text-xs sm:text-sm mt-1">{couponError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedDiscount(null);
+                    setCouponError('');
+                    showToast('تمت إزالة الكوبون، يمكنك متابعة إتمام الطلب الآن', 'info');
+                  }}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shrink-0 cursor-pointer"
+                >
+                  إزالة الكوبون والمتابعة بدون خصم
+                </button>
+              </div>
+            )}
 
             {/* Dev helper */}
             {isDev && (
