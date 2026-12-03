@@ -114,20 +114,33 @@ export default function CheckoutPage() {
   // ── Calculation ─────────────────────────────────────────────────────────────
   const calculateTotalAfterDiscount = () => {
     if (!appliedDiscount) return totalPrice;
-    const disc =
+    let disc =
       appliedDiscount.type === 'percentage'
         ? (totalPrice * appliedDiscount.value) / 100
         : appliedDiscount.value;
+    if (
+      appliedDiscount.type === 'percentage' &&
+      appliedDiscount.max_discount_amount &&
+      appliedDiscount.max_discount_amount > 0
+    ) {
+      disc = Math.min(disc, appliedDiscount.max_discount_amount);
+    }
     return Math.max(0, totalPrice - disc);
   };
 
   const totalAfterDiscount = calculateTotalAfterDiscount();
   const discountValue = totalPrice - totalAfterDiscount;
-  
+
   // Free shipping logic
   const isFreeShipping = shippingSettings.free_shipping_enabled && totalAfterDiscount >= shippingSettings.free_shipping_threshold;
   const effectiveShippingCost = isFreeShipping ? 0 : shippingSettings.fee;
   const grandTotal = totalAfterDiscount + effectiveShippingCost;
+
+  // Full total if coupon is removed
+  const isFreeShippingWithoutCoupon =
+    shippingSettings.free_shipping_enabled && totalPrice >= shippingSettings.free_shipping_threshold;
+  const fullGrandTotalWithoutCoupon =
+    totalPrice + (isFreeShippingWithoutCoupon ? 0 : shippingSettings.fee);
 
   // ── Validation dispatcher ───────────────────────────────────────────────────
   const validateSingleField = (field: keyof FormData, value: string, currentData: FormData = formData): string => {
@@ -202,6 +215,7 @@ export default function CheckoutPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: appliedDiscount.code,
+          subtotal: totalPrice,
           phone: formData.phone,
           city: formData.city,
           area: formData.area,
@@ -469,8 +483,14 @@ export default function CheckoutPage() {
                 <div className="flex items-start gap-3">
                   <span className="text-red-400 text-xl shrink-0">⚠️</span>
                   <div>
-                    <h3 className="text-red-300 font-bold text-sm sm:text-base">تنبيه بخصوص كوبون الخصم ({appliedDiscount?.code})</h3>
+                    <h3 className="text-red-300 font-bold text-sm sm:text-base">
+                      تنبيه بخصوص كوبون الخصم ({appliedDiscount?.code})
+                    </h3>
                     <p className="text-red-200/90 text-xs sm:text-sm mt-1">{couponError}</p>
+                    <p className="text-amber-300 text-xs sm:text-sm font-bold mt-1.5">
+                      الإجمالي الجديد بدون الكوبون سيكون:{' '}
+                      <span className="font-mono">{fullGrandTotalWithoutCoupon.toFixed(0)} ر.س</span>
+                    </p>
                   </div>
                 </div>
                 <button
@@ -478,11 +498,11 @@ export default function CheckoutPage() {
                   onClick={() => {
                     setAppliedDiscount(null);
                     setCouponError('');
-                    showToast('تمت إزالة الكوبون، يمكنك متابعة إتمام الطلب الآن', 'info');
+                    showToast('تمت إزالة الكوبون وتحديث الإجمالي، يمكنك متابعة إتمام الطلب الآن', 'info');
                   }}
-                  className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shrink-0 cursor-pointer"
+                  className="px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm rounded-xl transition-colors shrink-0 cursor-pointer"
                 >
-                  إزالة الكوبون والمتابعة بدون خصم
+                  تأكيد إزالة الكوبون والمتابعة ({fullGrandTotalWithoutCoupon.toFixed(0)} ر.س)
                 </button>
               </div>
             )}

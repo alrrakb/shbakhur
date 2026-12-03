@@ -25,6 +25,10 @@ interface Discount {
   end_date?: string | null;
   usage_limit_type?: 'unlimited' | 'total' | 'per_user';
   usage_limit?: number | null;
+  min_order_amount?: number | null;
+  max_discount_amount?: number | null;
+  completed_redemptions?: number;
+  active_redemptions?: number;
   delivered_uses_count?: number;
   created_at: string;
 }
@@ -40,20 +44,46 @@ const emptyForm = {
   end_date: '',
   usage_limit_type: 'unlimited' as 'unlimited' | 'total' | 'per_user',
   usage_limit: '1',
+  min_order_amount: '',
+  max_discount_amount: '',
 };
 
-function toDatetimeLocal(iso?: string | null): string {
+function toRiyadhDateInput(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // Format in Asia/Riyadh YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Riyadh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
 }
 
 function isCouponExpired(d: Discount): boolean {
   if (d.is_open_ended !== false) return false;
   if (!d.end_date) return false;
   return new Date(d.end_date).getTime() <= Date.now();
+}
+
+function isCouponScheduled(d: Discount): boolean {
+  if (d.is_open_ended !== false) return false;
+  if (!d.start_date) return false;
+  return new Date(d.start_date).getTime() > Date.now();
+}
+
+function getCouponStatusBadge(d: Discount): { label: string; className: string } {
+  if (isCouponExpired(d)) {
+    return { label: 'منتهي', className: 'bg-red-500/15 text-red-400 border-red-500/30' };
+  }
+  if (!d.is_active) {
+    return { label: 'معطّل', className: 'bg-gray-500/10 text-gray-400 border-gray-500/30' };
+  }
+  if (isCouponScheduled(d)) {
+    return { label: 'مجدول', className: 'bg-blue-500/15 text-blue-300 border-blue-500/30' };
+  }
+  return { label: 'نشط', className: 'bg-green-400/10 text-green-400 border-green-400/30' };
 }
 
 export default function DiscountsPage() {
@@ -95,8 +125,8 @@ export default function DiscountsPage() {
         showToast('يرجى تحديد تاريخ البداية وتاريخ النهاية أو اختيار مدة مفتوحة', 'error');
         return;
       }
-      const startMs = new Date(form.start_date).getTime();
-      const endMs = new Date(form.end_date).getTime();
+      const startMs = new Date(`${form.start_date}T00:00:00+03:00`).getTime();
+      const endMs = new Date(`${form.end_date}T23:59:59+03:00`).getTime();
       if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) {
         showToast('يجب أن يكون تاريخ انتهاء الصلاحية بعد تاريخ البداية', 'error');
         return;
@@ -123,64 +153,57 @@ export default function DiscountsPage() {
       description: form.description || null,
       is_active: form.is_active,
       is_open_ended: form.is_open_ended,
-      start_date: form.is_open_ended ? null : new Date(form.start_date).toISOString(),
-      end_date: form.is_open_ended ? null : new Date(form.end_date).toISOString(),
+      start_date: form.is_open_ended ? null : form.start_date,
+      end_date: form.is_open_ended ? null : form.end_date,
       usage_limit_type: form.usage_limit_type,
       usage_limit: form.usage_limit_type === 'unlimited' ? null : Number(form.usage_limit),
+      min_order_amount: form.min_order_amount ? Number(form.min_order_amount) : null,
+      max_discount_amount:
+        form.type === 'percentage' && form.max_discount_amount
+          ? Number(form.max_discount_amount)
+          : null,
     };
 
-    if (editId) {
-      const { error } = await supabase.from('discounts').update(payload).eq('id', editId);
-      if (!error) {
-        logAdminActivity({
-          actionType: 'update',
-          section: 'discounts',
-          description: `قام بتعديل كوبون الخصم: ${payload.code} (${payload.value}${payload.type === 'percentage' ? '%' : ' ر.س'})`,
-          targetId: editId,
-        });
-        showToast('تم تحديث الخصم', 'success');
+    try {
+      const url = editId ? `/api/admin/discounts/${editId}` : '/api/admin/discounts';
+      const method = editId ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'فشل حفظ الكوبون', 'error');
+      } else {
+        showToast(editId ? 'تم تحديث الخصم بنجاح' : 'تم إضافة الخصم بنجاح', 'success');
         fetchDiscounts();
         closeForm();
       }
-      else showToast('فشل التحديث', 'error');
-    } else {
-      const { error } = await supabase.from('discounts').insert(payload);
-      if (!error) {
-        logAdminActivity({
-          actionType: 'create',
-          section: 'discounts',
-          description: `قام بإضافة كوبون خصم جديد: ${payload.code} (${payload.value}${payload.type === 'percentage' ? '%' : ' ر.س'})`,
-        });
-        showToast('تم إضافة الخصم', 'success');
-        fetchDiscounts();
-        closeForm();
-      }
-      else showToast(error.message.includes('unique') ? 'الكود مستخدم مسبقاً' : 'فشل الإضافة', 'error');
+    } catch {
+      showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
     setSaving(false);
   }
 
   async function toggleActive(d: Discount) {
     const newActive = !d.is_active;
-    if (newActive && isCouponExpired(d)) {
-      showToast(
-        'لا يمكن إعادة تفعيل كوبون منتهي الصلاحية بتاريخ قديم. يرجى تعديل تاريخ الصلاحية لموعد مستقبلي أو اختيار مدة مفتوحة أولاً.',
-        'error'
-      );
-      openEdit(d);
-      return;
-    }
-    const { error } = await supabase.from('discounts').update({ is_active: newActive }).eq('id', d.id);
-    if (!error) {
-      setDiscounts(prev => prev.map(x => x.id === d.id ? { ...x, is_active: newActive } : x));
-      logAdminActivity({
-        actionType: 'toggle',
-        section: 'discounts',
-        description: newActive
-          ? `قام بتفعيل كوبون الخصم: ${d.code}`
-          : `قام بتعطيل كوبون الخصم: ${d.code}`,
-        targetId: d.id,
+    try {
+      const res = await fetch(`/api/admin/discounts/${d.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: newActive }),
       });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'تعذر تغيير حالة الكوبون', 'error');
+        if (newActive && isCouponExpired(d)) openEdit(d);
+        return;
+      }
+      setDiscounts(prev => prev.map(x => x.id === d.id ? { ...x, is_active: newActive } : x));
+      showToast(newActive ? 'تم تفعيل الكوبون' : 'تم تعطيل الكوبون', 'success');
+    } catch {
+      showToast('حدث خطأ في الاتصال بالخادم', 'error');
     }
   }
 
@@ -234,10 +257,12 @@ export default function DiscountsPage() {
       description: d.description || '',
       is_active: d.is_active,
       is_open_ended: d.is_open_ended !== false,
-      start_date: toDatetimeLocal(d.start_date),
-      end_date: toDatetimeLocal(d.end_date),
+      start_date: toRiyadhDateInput(d.start_date),
+      end_date: toRiyadhDateInput(d.end_date),
       usage_limit_type: d.usage_limit_type || 'unlimited',
       usage_limit: d.usage_limit ? String(d.usage_limit) : '1',
+      min_order_amount: d.min_order_amount ? String(d.min_order_amount) : '',
+      max_discount_amount: d.max_discount_amount ? String(d.max_discount_amount) : '',
     });
     setShowForm(true);
   }
@@ -368,9 +393,9 @@ export default function DiscountsPage() {
               {!form.is_open_ended && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                   <div>
-                    <label className="block text-gray-400 text-xs mb-1">تاريخ ووقت البداية *</label>
+                    <label className="block text-gray-400 text-xs mb-1">من تاريخ (يبدأ 00:00 بتوقيت السعودية) *</label>
                     <input
-                      type="datetime-local"
+                      type="date"
                       value={form.start_date}
                       onChange={e => setForm(f => ({ ...f, start_date: e.target.value }))}
                       dir="ltr"
@@ -378,15 +403,43 @@ export default function DiscountsPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-gray-400 text-xs mb-1">تاريخ ووقت الانتهاء *</label>
+                    <label className="block text-gray-400 text-xs mb-1">إلى تاريخ (ينتهي 23:59 بتوقيت السعودية) *</label>
                     <input
-                      type="datetime-local"
+                      type="date"
                       value={form.end_date}
                       onChange={e => setForm(f => ({ ...f, end_date: e.target.value }))}
                       dir="ltr"
                       className="w-full px-3 py-2 bg-luxury-dark border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none"
                     />
                   </div>
+                </div>
+              )}
+            </div>
+
+            {/* Min Order & Max Discount Caps (Optional) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-gray-400 text-xs mb-1">الحد الأدنى للطلب ر.س (اختياري)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.min_order_amount}
+                  onChange={e => setForm(f => ({ ...f, min_order_amount: e.target.value }))}
+                  placeholder="مثال: 200"
+                  className="w-full px-3 py-2 bg-luxury-black border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none font-mono"
+                />
+              </div>
+              {form.type === 'percentage' && (
+                <div>
+                  <label className="block text-gray-400 text-xs mb-1">الحد الأقصى لمبلغ الخصم ر.س (اختياري)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.max_discount_amount}
+                    onChange={e => setForm(f => ({ ...f, max_discount_amount: e.target.value }))}
+                    placeholder="مثال: 100"
+                    className="w-full px-3 py-2 bg-luxury-black border border-luxury-gold/20 rounded-sm text-white text-sm focus:border-luxury-gold focus:outline-none font-mono"
+                  />
                 </div>
               )}
             </div>
@@ -489,9 +542,11 @@ export default function DiscountsPage() {
           <div className="text-center py-16 text-gray-500">لا توجد كودات خصم</div>
         ) : (
           <>
-            {/* ── Mobile Cards (hidden on md+) ── */}
-            <div className="md:hidden divide-y divide-luxury-gold/10">
-              {filtered.map((d, i) => (
+            {/* ── Mobile & Tablet Cards (hidden on lg+) ── */}
+            <div className="lg:hidden divide-y divide-luxury-gold/10">
+              {filtered.map((d, i) => {
+                const statusBadge = getCouponStatusBadge(d);
+                return (
                 <motion.div key={d.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }}
                   className={`p-4 ${selectedIds.includes(d.id) ? 'bg-luxury-gold/5' : ''}`}>
                   
@@ -508,21 +563,31 @@ export default function DiscountsPage() {
                     </div>
                     
                     <button onClick={() => toggleActive(d)}
-                      className={`px-2 py-1 rounded-sm text-xs border transition-all ${
-                        d.is_active ? 'bg-green-400/10 text-green-400 border-green-400/30' : 'bg-gray-500/10 text-gray-400 border-gray-500/30'
-                      }`}>
-                      {d.is_active ? 'مفعّل' : 'معطّل'}
+                      className={`px-2.5 py-1 rounded-sm text-xs border transition-all whitespace-nowrap ${statusBadge.className}`}>
+                      {statusBadge.label}
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-sm mb-3">
+                  <div className="grid grid-cols-2 gap-3 text-sm mb-3">
                     <div>
-                      <div className="text-gray-500 text-xs mb-0.5">القيمة</div>
-                      <div className="text-white font-bold">{d.value}{d.type === 'percentage' ? '%' : ' ر.س'}</div>
+                      <div className="text-gray-500 text-xs mb-0.5">القيمة والنوع</div>
+                      <div className="text-white font-bold">
+                        {d.value}{d.type === 'percentage' ? '%' : ' ر.س'}{' '}
+                        <span className="text-gray-400 text-xs font-normal">
+                          ({d.type === 'percentage' ? 'نسبة مئوية' : 'مبلغ ثابت'})
+                        </span>
+                      </div>
                     </div>
                     <div>
-                      <div className="text-gray-500 text-xs mb-0.5">الاستخدامات المكتملة</div>
-                      <div className="text-luxury-gold font-mono font-bold">{d.delivered_uses_count ?? 0} طلب</div>
+                      <div className="text-gray-500 text-xs mb-0.5">الاستخدامات</div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-mono">
+                          {d.completed_redemptions ?? 0} مكتمل
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/25 font-mono">
+                          {d.active_redemptions ?? 0} محجوز
+                        </span>
+                      </div>
                     </div>
                     <div>
                       <div className="text-gray-500 text-xs mb-0.5">الصلاحية</div>
@@ -538,11 +603,6 @@ export default function DiscountsPage() {
                     </div>
                   </div>
                   
-                  <div className="mb-4">
-                    <div className="text-gray-500 text-xs mb-0.5">الوصف</div>
-                    <div className="text-gray-400 text-sm">{d.description || '—'}</div>
-                  </div>
-
                   <div className="flex gap-2">
                     <button onClick={() => openEdit(d)}
                       className="px-3 py-1.5 bg-luxury-gold/10 text-luxury-gold border border-luxury-gold/30 rounded-sm hover:bg-luxury-gold/20 transition-colors text-xs flex-1 inline-flex items-center justify-center gap-1">
@@ -556,31 +616,33 @@ export default function DiscountsPage() {
                     </button>
                   </div>
                 </motion.div>
-              ))}
+              );})}
             </div>
 
-            {/* ── Desktop Table (hidden on mobile) ── */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full min-w-[800px]">
+            {/* ── Desktop Table (hidden below lg) ── */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full min-w-[1050px] text-sm">
                 <thead>
-                  <tr className="border-b border-luxury-gold/20">
-                    <th className="p-4 w-12 text-center">
+                  <tr className="border-b border-luxury-gold/20 bg-luxury-black/40">
+                    <th className="p-3.5 w-12 text-center">
                       <input type="checkbox"
                         checked={filtered.length > 0 && selectedIds.length === filtered.length}
                         onChange={e => setSelectedIds(e.target.checked ? filtered.map(d => d.id) : [])}
                         className="accent-luxury-gold w-4 h-4 cursor-pointer" />
                     </th>
-                    {['الكود', 'النوع', 'القيمة', 'الصلاحية', 'حد الاستخدام', 'الاستخدامات المكتملة', 'الحالة', 'إجراءات'].map(h => (
-                      <th key={h} className="text-right text-gray-400 font-medium p-4">{h}</th>
+                    {['الكود', 'الخصم', 'الصلاحية', 'حد الاستخدام', 'الاستخدامات', 'الحالة', 'إجراءات'].map(h => (
+                      <th key={h} className="text-right text-gray-400 font-medium p-3.5 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((d, i) => (
+                  {filtered.map((d, i) => {
+                    const statusBadge = getCouponStatusBadge(d);
+                    return (
                   <motion.tr key={d.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                     transition={{ delay: i * 0.03 }}
                     className={`border-b border-luxury-gold/10 hover:bg-luxury-gold/5 transition-colors ${selectedIds.includes(d.id) ? 'bg-luxury-gold/5' : ''}`}>
-                    <td className="p-4 text-center">
+                    <td className="p-3.5 text-center">
                       <input type="checkbox"
                         checked={selectedIds.includes(d.id)}
                         onChange={e => {
@@ -589,14 +651,18 @@ export default function DiscountsPage() {
                         }}
                         className="accent-luxury-gold w-4 h-4 cursor-pointer" />
                     </td>
-                    <td className="p-4 font-mono text-luxury-gold font-bold">{d.code || '—'}</td>
-                    <td className="p-4 text-gray-300">{d.type === 'percentage' ? 'نسبة مئوية' : 'مبلغ ثابت'}</td>
-                    <td className="p-4 text-white font-bold">{d.value}{d.type === 'percentage' ? '%' : ' ر.س'}</td>
-                    <td className="p-4 text-xs text-gray-300">
+                    <td className="p-3.5 font-mono text-luxury-gold font-bold whitespace-nowrap">{d.code || '—'}</td>
+                    <td className="p-3.5 whitespace-nowrap">
+                      <div className="text-white font-bold">
+                        {d.value}{d.type === 'percentage' ? '%' : ' ر.س'}
+                      </div>
+                      <div className="text-[11px] text-gray-400">
+                        {d.type === 'percentage' ? 'نسبة مئوية' : 'مبلغ ثابت'}
+                      </div>
+                    </td>
+                    <td className="p-3.5 text-xs text-gray-300 whitespace-nowrap">
                       {d.is_open_ended !== false ? (
-                        <span className="px-2 py-0.5 rounded bg-white/5 border border-white/10">مدة مفتوحة</span>
-                      ) : isCouponExpired(d) ? (
-                        <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/30">منتهي</span>
+                        <span className="px-2.5 py-1 rounded bg-white/5 border border-white/10 inline-block">مدة مفتوحة</span>
                       ) : (
                         <div className="space-y-0.5">
                           <div className="text-gray-400">من: {d.start_date ? new Date(d.start_date).toLocaleDateString('ar-SA') : '—'}</div>
@@ -604,42 +670,45 @@ export default function DiscountsPage() {
                         </div>
                       )}
                     </td>
-                    <td className="p-4 text-xs text-gray-300">
+                    <td className="p-3.5 text-xs text-gray-300 whitespace-nowrap">
                       {d.usage_limit_type === 'total'
-                        ? `كلي (${d.usage_limit})`
+                        ? `كلي: ${d.usage_limit}`
                         : d.usage_limit_type === 'per_user'
-                        ? `لكل عميل (${d.usage_limit})`
+                        ? `لكل عميل: ${d.usage_limit}`
                         : 'غير محدود'}
                     </td>
-                    <td className="p-4">
-                      <span className="px-2.5 py-1 rounded-full bg-luxury-gold/10 text-luxury-gold border border-luxury-gold/25 font-mono text-xs font-bold">
-                        {d.delivered_uses_count ?? 0}
-                      </span>
+                    <td className="p-3.5 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 font-mono font-bold">
+                          {d.completed_redemptions ?? 0} مكتمل
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/25 font-mono">
+                          {d.active_redemptions ?? 0} محجوز
+                        </span>
+                      </div>
                     </td>
-                    <td className="p-4">
+                    <td className="p-3.5 whitespace-nowrap">
                       <button onClick={() => toggleActive(d)}
-                        className={`px-2 py-1 rounded-sm text-xs border transition-all whitespace-nowrap ${
-                          d.is_active ? 'bg-green-400/10 text-green-400 border-green-400/30' : 'bg-gray-500/10 text-gray-400 border-gray-500/30'
-                        }`}>
-                        {d.is_active ? 'مفعّل' : 'معطّل'}
+                        className={`px-2.5 py-1 rounded-sm text-xs border transition-all whitespace-nowrap cursor-pointer ${statusBadge.className}`}>
+                        {statusBadge.label}
                       </button>
                     </td>
-                    <td className="p-4">
+                    <td className="p-3.5 whitespace-nowrap">
                       <div className="flex gap-2">
                         <button onClick={() => openEdit(d)}
-                          className="px-3 py-1 bg-luxury-gold/10 text-luxury-gold border border-luxury-gold/30 rounded-sm hover:bg-luxury-gold/20 text-sm inline-flex items-center gap-1">
+                          className="px-3 py-1.5 bg-luxury-gold/10 text-luxury-gold border border-luxury-gold/30 rounded-sm hover:bg-luxury-gold/20 text-xs inline-flex items-center gap-1 cursor-pointer">
                           <Edit3 size={13} />
                           تعديل
                         </button>
                         <button onClick={() => handleDelete(d.id)}
-                          className="px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 rounded-sm hover:bg-red-500/20 text-sm inline-flex items-center gap-1">
+                          className="px-3 py-1.5 bg-red-500/10 text-red-400 border border-red-500/30 rounded-sm hover:bg-red-500/20 text-xs inline-flex items-center gap-1 cursor-pointer">
                           <Trash2 size={13} />
                           حذف
                         </button>
                       </div>
                     </td>
                   </motion.tr>
-                ))}
+                  );})}
               </tbody>
             </table>
             </div>

@@ -33,7 +33,30 @@ export async function POST(request: NextRequest) {
 
     const adminClient = getAdminClient();
 
-    // Ensure order carries full discount metadata
+    // Atomic row-locked reservation via Postgres RPC
+    const { data: rpcRes, error: rpcErr } = await adminClient.rpc(
+      'reserve_coupon_redemption',
+      {
+        p_discount_id: discountId,
+        p_discount_code: String(discountCode).toUpperCase(),
+        p_order_id: orderId,
+        p_phone_norm: phoneNorm,
+        p_address_norm: addrNorm,
+        p_client_ip: clientIp,
+        p_browser_token: browserToken,
+      }
+    );
+
+    if (rpcErr) {
+      console.error('RPC reserve_coupon_redemption error:', rpcErr);
+      return NextResponse.json({ error: 'فشل حجز الكوبون' }, { status: 500 });
+    }
+
+    if (rpcRes && rpcRes.ok === false) {
+      return NextResponse.json({ error: rpcRes.error || 'تعذر تطبيق الكوبون' }, { status: 409 });
+    }
+
+    // Save immutable snapshot on order
     await adminClient
       .from('orders')
       .update({
@@ -43,18 +66,6 @@ export async function POST(request: NextRequest) {
         discount_value: discountValue ?? null,
       })
       .eq('id', orderId);
-
-    // Record usage in coupon_usages
-    await adminClient.from('coupon_usages').insert({
-      discount_id: discountId,
-      discount_code: String(discountCode).toUpperCase(),
-      order_id: orderId,
-      customer_phone_norm: phoneNorm,
-      address_norm: addrNorm,
-      client_ip: clientIp,
-      browser_token: browserToken,
-      status: 'active',
-    });
 
     const response = NextResponse.json({ success: true });
     if (isNew) {

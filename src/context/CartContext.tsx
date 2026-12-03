@@ -15,6 +15,8 @@ export type DiscountApplied = {
   code: string;
   type: 'percentage' | 'fixed';
   value: number;
+  min_order_amount?: number | null;
+  max_discount_amount?: number | null;
 } | null;
 
 export interface GiftOptions {

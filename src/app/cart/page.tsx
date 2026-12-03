@@ -82,7 +82,7 @@ export default function CartPage() {
       const res = await fetch('/api/coupons/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: couponText.trim().toUpperCase() }),
+        body: JSON.stringify({ code: couponText.trim().toUpperCase(), subtotal: totalPrice }),
       });
       const data = await res.json();
 
@@ -95,6 +95,8 @@ export default function CartPage() {
           code: data.discount.code,
           type: data.discount.type,
           value: data.discount.value,
+          min_order_amount: data.discount.min_order_amount ?? null,
+          max_discount_amount: data.discount.max_discount_amount ?? null,
         });
         showToast('تم تفعيل كود الخصم بنجاح!', 'success');
       }
@@ -110,6 +112,9 @@ export default function CartPage() {
     let discountAmount = 0;
     if (appliedDiscount.type === 'percentage') {
       discountAmount = (totalPrice * appliedDiscount.value) / 100;
+      if (appliedDiscount.max_discount_amount && appliedDiscount.max_discount_amount > 0) {
+        discountAmount = Math.min(discountAmount, appliedDiscount.max_discount_amount);
+      }
     } else {
       discountAmount = appliedDiscount.value;
     }

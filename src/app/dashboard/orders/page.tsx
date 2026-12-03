@@ -68,6 +68,7 @@ interface Order {
   sender_account?: string | null;
   payment_method?: string | null;
   is_test?: boolean | null;
+  is_post_delivery_return?: boolean | null;
   tracking_number?: string | null;
   shipping_carrier?: string | null;
   bolesa_pdf_url?: string | null;
@@ -92,6 +93,13 @@ export default function OrdersPage() {
   const [unreadThreshold, setUnreadThreshold] = useState<string>('');
   const [copiedTracking, setCopiedTracking] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [reasonModal, setReasonModal] = useState<{ open: boolean; orderId: string; status: string; reason: string }>({
+    open: false,
+    orderId: '',
+    status: 'cancelled',
+    reason: '',
+  });
+  const [statusLogs, setStatusLogs] = useState<any[]>([]);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -102,6 +110,17 @@ export default function OrdersPage() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!selectedOrder || !isSuperAdmin) {
+      setStatusLogs([]);
+      return;
+    }
+    fetch(`/api/admin/orders/${selectedOrder.id}/status-logs`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : { logs: [] }))
+      .then((d) => setStatusLogs(d.logs || []))
+      .catch(() => setStatusLogs([]));
+  }, [selectedOrder, isSuperAdmin]);
 
   // Manual Shipping Modal State
   const [manualModal, setManualModal] = useState<{ open: boolean; orderId: string; tracking: string; carrier: string }>({
@@ -488,13 +507,19 @@ export default function OrdersPage() {
   }, [showToast, selectedOrder]);
 
   // ── تغيير الحالة ──────────────────────────────────────────────────────────
-  const handleStatusChange = async (orderId: string, newStatus: string) => {
+  const handleStatusChange = async (orderId: string, newStatus: string, reason?: string) => {
+    const targetOrder = orders.find(o => o.id === orderId) || selectedOrder;
+    if (targetOrder?.status === 'delivered' && newStatus === 'cancelled' && !reason) {
+      setReasonModal({ open: true, orderId, status: newStatus, reason: '' });
+      return;
+    }
+
     setUpdatingStatus(true);
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, reason: reason || '' }),
       });
       const data = await res.json();
 
@@ -503,12 +528,18 @@ export default function OrdersPage() {
         return;
       }
 
+      const isPostDeliveryReturn = Boolean(data.is_post_delivery_return);
       setOrders(prev =>
-        prev.map(o => (o.id === orderId ? { ...o, status: newStatus } : o))
+        prev.map(o =>
+          o.id === orderId ? { ...o, status: newStatus, is_post_delivery_return: isPostDeliveryReturn } : o
+        )
       );
-      if (selectedOrder) {
-        setSelectedOrder(prev => (prev ? { ...prev, status: newStatus } : null));
+      if (selectedOrder && selectedOrder.id === orderId) {
+        setSelectedOrder(prev =>
+          prev ? { ...prev, status: newStatus, is_post_delivery_return: isPostDeliveryReturn } : null
+        );
       }
+      setReasonModal({ open: false, orderId: '', status: 'cancelled', reason: '' });
       showToast('تم تحديث حالة الطلب بنجاح', 'success');
     } catch (error) {
       console.error('Error updating order:', error);
@@ -1192,12 +1223,46 @@ export default function OrdersPage() {
                       );
                     })}
                   </div>
+                  {selectedOrder.is_post_delivery_return && (
+                    <div className="mt-2 px-3 py-1.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-bold inline-block">
+                      مرتجع / ملغي بعد التوصيل
+                    </div>
+                  )}
                   {selectedOrder.status === 'delivered' && !isSuperAdmin && (
                     <p className="text-[11px] text-amber-400/90 mt-2">
-                      تنبيه: هذا الطلب تم توصيله بالفعل؛ يُسمح فقط بتحديثه إلى «ملغي» في حال الاسترجاع، ولا يمكن إرجاعه لحالة سابقة إلا عن طريق الأدمن الرئيسي فقط.
+                      تنبيه: هذا الطلب تم توصيله بالفعل؛ يُسمح فقط بتحديثه إلى «ملغي» في حال الاسترجاع (مع ذكر السبب)، ولا يمكن إرجاعه لحالة سابقة إلا عن طريق الأدمن الرئيسي فقط.
                     </p>
                   )}
                 </div>
+
+                {/* Super Admin Only: Order Status Audit Logs */}
+                {isSuperAdmin && statusLogs.length > 0 && (
+                  <div className="bg-luxury-black/50 border border-luxury-gold/20 rounded-xl p-4 space-y-2.5">
+                    <h3 className="text-luxury-gold text-xs font-bold">سجل تغييرات الحالة (للأدمن الرئيسي فقط)</h3>
+                    <div className="space-y-2 max-h-44 overflow-y-auto">
+                      {statusLogs.map((log: any) => (
+                        <div key={log.id} className="text-xs border-b border-white/5 pb-2 last:border-0 last:pb-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-white font-semibold">
+                              <span className="font-mono text-luxury-gold" dir="ltr">@{log.admin_username}</span>
+                              {' '}— من <strong>{STATUS_LABELS[log.old_status]?.label || log.old_status}</strong> إلى{' '}
+                              <strong>{STATUS_LABELS[log.new_status]?.label || log.new_status}</strong>
+                              {log.is_post_delivery_return && (
+                                <span className="mr-1.5 text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-300">مرتجع بعد التوصيل</span>
+                              )}
+                            </span>
+                            <span className="text-[10px] text-gray-500 font-mono">
+                              {new Date(log.created_at).toLocaleString('ar-SA')}
+                            </span>
+                          </div>
+                          {log.reason && (
+                            <p className="text-amber-300/90 mt-1">السبب: {log.reason}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* ── 5. Items List ───────────────────────────────────────── */}
                 <div>
@@ -1543,6 +1608,51 @@ export default function OrdersPage() {
                   className="flex-1 px-4 py-2.5 bg-red-500/20 text-red-400 border border-red-500/40 font-bold rounded-xl hover:bg-red-500/30 transition-colors text-sm"
                 >
                   نعم، احذف
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Mandatory Reason Modal for Post-Delivery Return / Cancellation */}
+      <AnimatePresence>
+        {reasonModal.open && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-[#181818] border border-red-500/40 rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-4"
+            >
+              <h3 className="text-lg font-bold text-white">سبب الإلغاء / الاسترجاع بعد التوصيل</h3>
+              <p className="text-xs text-amber-300 leading-relaxed">
+                بما أن الطلب وصل لحالة «تم التوصيل»، يجب كتابة سبب واضح للاسترجاع أو استرداد المبلغ. سيتم تسجيل هذا السبب في سجل التدقيق الخاص بالأدمن الرئيسي.
+              </p>
+              <textarea
+                rows={3}
+                value={reasonModal.reason}
+                onChange={(e) => setReasonModal((prev) => ({ ...prev, reason: e.target.value }))}
+                placeholder="مثال: طلب العميل استرجاع المنتج واسترداد المبلغ عبر التحويل البنكي..."
+                className="w-full px-3.5 py-2.5 bg-luxury-black border border-luxury-gold/30 rounded-xl text-white text-sm focus:border-luxury-gold focus:outline-none"
+              />
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setReasonModal({ open: false, orderId: '', status: 'cancelled', reason: '' })}
+                  className="flex-1 px-4 py-2.5 border border-gray-600 text-gray-300 rounded-xl hover:bg-white/5 text-sm cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  disabled={updatingStatus || reasonModal.reason.trim().length < 3}
+                  onClick={() =>
+                    handleStatusChange(reasonModal.orderId, reasonModal.status, reasonModal.reason.trim())
+                  }
+                  className="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl text-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {updatingStatus ? 'جاري التنفيذ...' : 'تأكيد الإلغاء والاسترجاع'}
                 </button>
               </div>
             </motion.div>

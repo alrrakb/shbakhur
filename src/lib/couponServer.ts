@@ -2,26 +2,44 @@ import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
 import { getAdminClient } from '@/lib/supabase';
 
+function toAsciiDigits(input: string): string {
+  return input
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+}
+
 export function normalizePhone(phone?: string | null): string | null {
   if (!phone) return null;
-  const digits = String(phone).replace(/\D/g, '');
+  const digits = toAsciiDigits(String(phone)).replace(/\D/g, '');
   if (!digits) return null;
-  if (digits.length >= 9) {
-    return digits.slice(-9);
+
+  // Unify Saudi mobile numbers (+9665..., 009665..., 9665..., 05..., 5...) -> 9665xxxxxxxx
+  if (digits.startsWith('00966') && digits.length >= 14) {
+    return digits.slice(2);
+  }
+  if (digits.startsWith('966') && digits.length === 12) {
+    return digits;
+  }
+  if (digits.startsWith('05') && digits.length === 10) {
+    return `966${digits.slice(1)}`;
+  }
+  if (digits.startsWith('5') && digits.length === 9) {
+    return `966${digits}`;
   }
   return digits;
 }
 
 function normalizeArabicText(text: string): string {
-  return text
+  return toAsciiDigits(text)
     .trim()
     .toLowerCase()
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/[\u064B-\u065F]/g, '')
-    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-    .replace(/\s+/g, ' ');
+    .replace(/[^\w\s\u0600-\u06FF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function normalizeFullAddress(
@@ -69,11 +87,14 @@ export interface CouponValidationResult {
     end_date: string | null;
     usage_limit_type: 'unlimited' | 'total' | 'per_user';
     usage_limit: number | null;
+    min_order_amount: number | null;
+    max_discount_amount: number | null;
   };
 }
 
 export async function validateCouponServer(params: {
   code: string;
+  subtotal?: number | null;
   customerPhone?: string | null;
   city?: string | null;
   area?: string | null;
@@ -120,6 +141,16 @@ export async function validateCouponServer(params: {
     return { valid: false, error: 'هذا الكوبون معطّل حالياً' };
   }
 
+  const minOrderAmount = discount.min_order_amount ? Number(discount.min_order_amount) : null;
+  if (minOrderAmount && minOrderAmount > 0 && typeof params.subtotal === 'number') {
+    if (params.subtotal < minOrderAmount) {
+      return {
+        valid: false,
+        error: `الحد الأدنى للطلب لتطبيق هذا الكوبون هو ${minOrderAmount.toLocaleString('ar-SA')} ر.س`,
+      };
+    }
+  }
+
   const limitType = discount.usage_limit_type || 'unlimited';
   const limitVal = Number(discount.usage_limit) || 0;
 
@@ -141,12 +172,11 @@ export async function validateCouponServer(params: {
   if (limitType === 'per_user' && limitVal > 0) {
     const phoneNorm = normalizePhone(params.customerPhone);
     const addrNorm = normalizeFullAddress(params.city, params.area, params.street);
-    const ip = params.clientIp || null;
     const browserToken = params.browserToken || null;
 
+    // Permanent per-user check: phone OR browser_token OR full_address (NOT IP)
     const orFilters: string[] = [];
     if (browserToken) orFilters.push(`browser_token.eq.${browserToken}`);
-    if (ip) orFilters.push(`client_ip.eq.${ip}`);
     if (phoneNorm) orFilters.push(`customer_phone_norm.eq.${phoneNorm}`);
     if (addrNorm) orFilters.push(`address_norm.eq.${addrNorm}`);
 
@@ -168,6 +198,25 @@ export async function validateCouponServer(params: {
         };
       }
     }
+
+    // CGNAT-safe IP Rate Limit: max 3 active uses per IP in 24 hours
+    if (params.clientIp) {
+      const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { count: ipCount } = await adminClient
+        .from('coupon_usages')
+        .select('id', { count: 'exact', head: true })
+        .eq('discount_id', discount.id)
+        .eq('status', 'active')
+        .eq('client_ip', params.clientIp)
+        .gte('created_at', since24h);
+
+      if ((ipCount || 0) >= 3) {
+        return {
+          valid: false,
+          error: 'تم تجاوز الحد المؤقت لاستخدام هذا الكوبون من نفس الشبكة خلال 24 ساعة',
+        };
+      }
+    }
   }
 
   return {
@@ -182,6 +231,8 @@ export async function validateCouponServer(params: {
       end_date: discount.end_date || null,
       usage_limit_type: limitType,
       usage_limit: discount.usage_limit ?? null,
+      min_order_amount: minOrderAmount,
+      max_discount_amount: discount.max_discount_amount ? Number(discount.max_discount_amount) : null,
     },
   };
 }

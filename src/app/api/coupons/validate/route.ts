@@ -9,11 +9,13 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const code = String(body.code || '');
+    const subtotal = typeof body.subtotal === 'number' ? body.subtotal : null;
     const { token: browserToken, isNew } = getBrowserToken(request);
     const clientIp = getClientIp(request);
 
     const result = await validateCouponServer({
       code,
+      subtotal,
       customerPhone: body.phone || null,
       city: body.city || null,
       area: body.area || null,
