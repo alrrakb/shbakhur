@@ -3,31 +3,47 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { signIn } from '@/lib/auth';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('blocked') === '1') {
+        setError('تم إيقاف هذا الحساب أو تعليقه. يرجى التواصل مع الأدمن الرئيسي.');
+      }
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    const { user, error: authError } = await signIn(email, password);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password }),
+      });
 
-    if (authError) {
-      setError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
-      setLoading(false);
-      return;
-    }
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'اسم المستخدم أو كلمة المرور غير صحيحة');
+        setLoading(false);
+        return;
+      }
 
-    if (user) {
-      router.push('/dashboard');
+      router.push(data.redirectTo || '/dashboard');
       router.refresh();
+    } catch {
+      setError('حدث خطأ في الاتصال بالخادم، يرجى المحاولة مرة أخرى');
+      setLoading(false);
     }
   };
 
@@ -84,26 +100,26 @@ export default function LoginPage() {
               </motion.div>
             )}
 
-            {/* Email Field */}
+            {/* Username or Email Field */}
             <div className="space-y-2">
-              <label htmlFor="email" className="block text-gray-400 text-sm font-medium">
-                البريد الإلكتروني
+              <label htmlFor="identifier" className="block text-gray-400 text-sm font-medium">
+                اسم المستخدم أو البريد الإلكتروني
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
                   <svg className="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                   </svg>
                 </div>
                 <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  id="identifier"
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
                   required
                   dir="ltr"
                   className="w-full pr-10 pl-4 py-3 bg-luxury-black border border-luxury-gold/20 rounded-sm text-white placeholder-gray-600 focus:border-luxury-gold focus:outline-none focus:ring-1 focus:ring-luxury-gold/30 transition-all"
-                  placeholder="admin@example.com"
+                  placeholder="username"
                 />
               </div>
             </div>

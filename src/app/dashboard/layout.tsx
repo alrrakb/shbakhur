@@ -19,17 +19,27 @@ import {
   Percent,
   Globe,
   LogOut,
+  ShieldCheck,
 } from 'lucide-react';
+import { hasPathAccess, type AdminPermission, type AdminUserRecord } from '@/lib/permissions';
 
-const navItems = [
-  { name: 'لوحة التحكم', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'المحتوى', href: '/dashboard/content', icon: FileText },
-  { name: 'المنتجات', href: '/dashboard/products', icon: ShoppingBag },
-  { name: 'التصنيفات', href: '/dashboard/categories', icon: FolderTree },
-  { name: 'تحسين SEO', href: '/dashboard/seo', icon: Search },
-  { name: 'الطلبات', href: '/dashboard/orders', icon: Package },
-  { name: 'العملاء', href: '/dashboard/customers', icon: Users },
-  { name: 'الخصومات', href: '/dashboard/discounts', icon: Percent },
+interface NavItem {
+  name: string;
+  href: string;
+  icon: any;
+  permKey: AdminPermission | 'admins';
+}
+
+const navItems: NavItem[] = [
+  { name: 'لوحة التحكم', href: '/dashboard', icon: LayoutDashboard, permKey: 'dashboard' },
+  { name: 'المحتوى', href: '/dashboard/content', icon: FileText, permKey: 'content' },
+  { name: 'المنتجات', href: '/dashboard/products', icon: ShoppingBag, permKey: 'products' },
+  { name: 'التصنيفات', href: '/dashboard/categories', icon: FolderTree, permKey: 'categories' },
+  { name: 'تحسين SEO', href: '/dashboard/seo', icon: Search, permKey: 'seo' },
+  { name: 'الطلبات', href: '/dashboard/orders', icon: Package, permKey: 'orders' },
+  { name: 'العملاء', href: '/dashboard/customers', icon: Users, permKey: 'customers' },
+  { name: 'الخصومات', href: '/dashboard/discounts', icon: Percent, permKey: 'discounts' },
+  { name: 'إدارة المشرفين', href: '/dashboard/admins', icon: ShieldCheck, permKey: 'admins' },
 ];
 
 // Hamburger icon component
@@ -50,6 +60,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string>('');
   const [storeName, setStoreName] = useState<string>('SH للبخور');
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUserRecord | null>(null);
+
+  // Fetch current admin profile & permissions
+  useEffect(() => {
+    let active = true;
+    async function fetchAdmin() {
+      try {
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (res.status === 401 || res.status === 403) {
+          await signOut();
+          router.push('/login?blocked=1');
+          return;
+        }
+        const data = await res.json();
+        if (active && data?.admin) {
+          setCurrentAdmin(data.admin);
+          if (!hasPathAccess(data.admin, pathname)) {
+            router.replace('/dashboard/unauthorized');
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching admin profile:', err);
+      }
+    }
+    fetchAdmin();
+    return () => {
+      active = false;
+    };
+  }, [pathname, router]);
 
   // Fetch logo from Supabase
   useEffect(() => {
@@ -91,7 +130,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const SIDEBAR_W_OPEN  = 260;
   const SIDEBAR_W_CLOSED = 72;
 
-  const currentPage = navItems.find(
+  const visibleNavItems = navItems.filter((item) => {
+    if (!currentAdmin) return item.permKey !== 'admins';
+    if (currentAdmin.is_super_admin) return true;
+    if (item.permKey === 'admins') return false;
+    return Array.isArray(currentAdmin.permissions) && currentAdmin.permissions.includes(item.permKey);
+  });
+
+  const currentPage = visibleNavItems.find(
     n => pathname === n.href || (n.href !== '/dashboard' && pathname.startsWith(n.href))
   );
 
@@ -142,9 +188,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </AnimatePresence>
       </div>
 
+      {/* Admin Identity Badge */}
+      {currentAdmin && (sidebarOpen || isMobile) && (
+        <div className="px-3 py-2.5 border-b border-luxury-gold/10 bg-luxury-black/40 flex items-center justify-between gap-2">
+          <span className="text-xs font-mono text-gray-300 truncate" dir="ltr">
+            @{currentAdmin.username}
+          </span>
+          <span
+            className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+              currentAdmin.is_super_admin
+                ? 'bg-luxury-gold/20 text-luxury-gold border border-luxury-gold/40'
+                : 'bg-white/10 text-gray-300 border border-white/15'
+            }`}
+          >
+            {currentAdmin.is_super_admin ? 'الأدمن الرئيسي' : 'مشرف'}
+          </span>
+        </div>
+      )}
+
       {/* Navigation */}
       <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = pathname === item.href ||
             (item.href !== '/dashboard' && pathname.startsWith(item.href));
           return (

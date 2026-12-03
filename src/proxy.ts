@@ -1,5 +1,11 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getAdminClient } from '@/lib/supabase';
+import {
+  getFirstAllowedPath,
+  hasPathAccess,
+  type AdminUserRecord,
+} from '@/lib/permissions';
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -41,11 +47,53 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // If user IS authenticated and trying to access login, redirect to dashboard
-  if (user && pathname === '/login') {
-    const url = request.nextUrl.clone();
-    url.pathname = '/dashboard';
-    return NextResponse.redirect(url);
+  if (user) {
+    let admin: AdminUserRecord | null = null;
+    try {
+      const adminClient = getAdminClient();
+      const { data } = await adminClient
+        .from('admin_users')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (data) admin = data as AdminUserRecord;
+    } catch (err) {
+      console.error('Proxy admin_users lookup error:', err);
+    }
+
+    // If user is not in admin_users or account is suspended / pending deletion
+    if (!admin || admin.status !== 'active') {
+      await supabase.auth.signOut();
+      if (pathname.startsWith('/dashboard')) {
+        const url = request.nextUrl.clone();
+        url.pathname = '/login';
+        url.searchParams.set('blocked', '1');
+        return NextResponse.redirect(url);
+      }
+      return supabaseResponse;
+    }
+
+    // If active admin visits /login, redirect to their first allowed page
+    if (pathname === '/login') {
+      const url = request.nextUrl.clone();
+      url.pathname = getFirstAllowedPath(admin);
+      return NextResponse.redirect(url);
+    }
+
+    // Enforce strict page-level permissions on /dashboard/*
+    if (pathname.startsWith('/dashboard')) {
+      const allowed = hasPathAccess(admin, pathname);
+      if (!allowed) {
+        const url = request.nextUrl.clone();
+        const cleanPath = pathname.replace(/\/+$/, '');
+        if (cleanPath === '/dashboard') {
+          url.pathname = getFirstAllowedPath(admin);
+        } else {
+          url.pathname = '/dashboard/unauthorized';
+        }
+        return NextResponse.redirect(url);
+      }
+    }
   }
 
   return supabaseResponse;
