@@ -63,6 +63,9 @@ export async function POST(request: NextRequest) {
 
     const adminClient = getAdminClient();
 
+    // Ensure expired soft-deleted accounts (14+ days) are permanently purged from auth.users & admin_users before reuse check
+    await purgeExpiredDeletedAdmins();
+
     const { data: existing } = await adminClient
       .from('admin_users')
       .select('id')

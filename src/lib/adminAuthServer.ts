@@ -110,11 +110,23 @@ export async function purgeExpiredDeletedAdmins() {
     if (error || !expiredRows || expiredRows.length === 0) return;
 
     for (const row of expiredRows) {
-      await adminClient.auth.admin.deleteUser(row.id);
+      const { error: authDelErr } = await adminClient.auth.admin.deleteUser(row.id);
+      if (authDelErr && !authDelErr.message?.toLowerCase().includes('not found')) {
+        console.error('Failed to delete expired auth user:', row.id, authDelErr.message);
+      }
       await adminClient.from('admin_users').delete().eq('id', row.id);
     }
   } catch (err) {
     console.error('Failed to purge expired deleted admins:', err);
+  }
+}
+
+export async function revokeAdminSessions(userId: string) {
+  try {
+    const adminClient = getAdminClient();
+    await adminClient.rpc('revoke_user_sessions', { target_user_id: userId });
+  } catch (err) {
+    console.error('Failed to revoke admin sessions:', err);
   }
 }
 
@@ -132,6 +144,7 @@ export async function logAdminActivityServer(params: {
     await adminClient.from('admin_activity_logs').insert({
       admin_id: params.adminId,
       username: params.username,
+      actor_username_snapshot: params.username,
       action_type: params.actionType,
       section: params.section,
       description: params.description,

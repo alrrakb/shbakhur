@@ -4,6 +4,7 @@ import {
   generateStrongPassword,
   logAdminActivityServer,
   requireSuperAdmin,
+  revokeAdminSessions,
 } from '@/lib/adminAuthServer';
 import { DASHBOARD_PERMISSIONS, type AdminPermission } from '@/lib/permissions';
 
@@ -22,6 +23,21 @@ export async function PATCH(
     const { id } = await context.params;
     const body = await request.json();
     const action = String(body.action || '');
+
+    // Explicit backend self-protection for Super Admin
+    if (id === check.auth.admin.id && action !== 'reset_password') {
+      return NextResponse.json(
+        { error: 'لا يمكنك إيقاف حسابك أو حذفه أو تعديل صلاحياتك كأدمن رئيسي' },
+        { status: 403 }
+      );
+    }
+
+    if (action === 'revoke_super_admin' || body.is_super_admin === false) {
+      return NextResponse.json(
+        { error: 'لا يمكن سحب صلاحية الأدمن الرئيسي' },
+        { status: 403 }
+      );
+    }
 
     const adminClient = getAdminClient();
 
@@ -102,6 +118,8 @@ export async function PATCH(
         .update({ updated_at: new Date().toISOString() })
         .eq('id', id);
 
+      await revokeAdminSessions(id);
+
       await logAdminActivityServer({
         adminId: check.auth.admin.id,
         username: check.auth.admin.username,
@@ -122,6 +140,7 @@ export async function PATCH(
       await adminClient.auth.admin.updateUserById(id, {
         ban_duration: '876000h',
       });
+      await revokeAdminSessions(id);
 
       const { data: updated, error } = await adminClient
         .from('admin_users')
@@ -188,6 +207,7 @@ export async function PATCH(
       await adminClient.auth.admin.updateUserById(id, {
         ban_duration: '876000h',
       });
+      await revokeAdminSessions(id);
 
       const { data: updated, error } = await adminClient
         .from('admin_users')

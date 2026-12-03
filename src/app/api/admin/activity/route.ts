@@ -43,26 +43,52 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ logs: data || [] });
 }
 
+const ALLOWED_ACTION_TYPES = new Set([
+  'create',
+  'update',
+  'delete',
+  'toggle',
+  'login',
+  'logout',
+  'shipping',
+  'security',
+]);
+
 export async function POST(request: NextRequest) {
   const auth = await getAuthenticatedAdminFromCookies();
-  if (!auth || auth.admin.status !== 'active') {
+  if (!auth || auth.admin.status !== 'active' || auth.admin.deleted_at !== null) {
     return NextResponse.json({ error: 'غير مصرح' }, { status: 401 });
   }
 
   try {
     const body = await request.json();
-    const actionType = body.actionType || 'update';
-    const section = String(body.section || 'dashboard');
+    const actionType = String(body.actionType || 'update');
+    const section = String(body.section || 'dashboard').trim();
     const description = String(body.description || '').trim();
 
-    if (!description) {
+    if (!ALLOWED_ACTION_TYPES.has(actionType)) {
+      return NextResponse.json({ error: 'نوع النشاط غير صالح' }, { status: 400 });
+    }
+
+    if (!description || description.length > 500) {
       return NextResponse.json({ error: 'وصف النشاط مطلوب' }, { status: 400 });
+    }
+
+    const isAllowedSection =
+      auth.admin.is_super_admin ||
+      section === 'dashboard' ||
+      section === 'auth' ||
+      (Array.isArray(auth.admin.permissions) &&
+        auth.admin.permissions.includes(section as any));
+
+    if (!isAllowedSection) {
+      return NextResponse.json({ error: 'لا تملك صلاحية تسجيل نشاط لهذا القسم' }, { status: 403 });
     }
 
     await logAdminActivityServer({
       adminId: auth.admin.id,
       username: auth.admin.username,
-      actionType,
+      actionType: actionType as any,
       section,
       description,
       targetId: body.targetId ?? null,

@@ -62,7 +62,7 @@ export async function proxy(request: NextRequest) {
     }
 
     // If user is not in admin_users or account is suspended / pending deletion
-    if (!admin || admin.status !== 'active') {
+    if (!admin || admin.status !== 'active' || admin.deleted_at !== null) {
       await supabase.auth.signOut();
       if (pathname.startsWith('/dashboard')) {
         const url = request.nextUrl.clone();
